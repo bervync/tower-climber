@@ -278,7 +278,7 @@
           <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 34 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 35 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -2551,6 +2551,7 @@
       return _tmpDir.set(0, y, 0).addScaledVector(faceInfo.tangent, x).addScaledVector(faceInfo.normal, -z).normalize();
     }
 
+    const _sitD = new THREE.Vector3(), _qa = new THREE.Quaternion(), _armFace = { tangent: new THREE.Vector3(), normal: new THREE.Vector3() };
     function poseArm(arm, side, latched, anchor, keyHeld, airborne, shoulderPos, faceInfo) {
       if (latched) {
         const dir = _armDir.subVectors(anchor, shoulderPos);
@@ -2562,8 +2563,12 @@
         if (keyHeld)       d = faceDir(faceInfo, side * 0.15, 0.8, 0.6);     // reaching for a bar
         else if (airborne) d = faceDir(faceInfo, side * 0.65, 0.8, 0.1);     // arms up and out in the air
         else               d = faceDir(faceInfo, side * 0.12, -0.85, -0.2);  // relaxed
-        arm.pivot.quaternion.setFromUnitVectors(_up, d);
-        arm.pivot.scale.y = 1;
+        if (END.sitK > 0.001 && !keyHeld) {                                  // picnic: hands rest forward on her knees
+          _sitD.copy(d); faceDir(faceInfo, side * 0.28, -0.55, 0.7); d = _tmpDir.lerpVectors(_sitD, _tmpDir, END.sitK).normalize();
+        }
+        if (END.seatT >= 0) { _qa.setFromUnitVectors(_up, d); arm.pivot.quaternion.slerp(_qa, 0.14); }   // eased, so the arm never snaps
+        else arm.pivot.quaternion.setFromUnitVectors(_up, d);
+        arm.pivot.scale.y = THREE.MathUtils.lerp(arm.pivot.scale.y, 1, END.seatT >= 0 ? 0.2 : 1);
       }
     }
 
@@ -3338,12 +3343,13 @@
         h.piv.rotation.z = h.k * (0.05 + 0.3 * hairLift);
       }
 
-      _lSh.copy(state.pos).addScaledVector(faceInfo.tangent, -SHOULDER_DX).add(jitter); _lSh.y += SHOULDER_DY;
-      _rSh.copy(state.pos).addScaledVector(faceInfo.tangent,  SHOULDER_DX).add(jitter); _rSh.y += SHOULDER_DY;
+      _armFace.tangent.set(Math.cos(byaw), 0, -Math.sin(byaw)); _armFace.normal.set(Math.sin(byaw), 0, Math.cos(byaw));   // the arms follow the body's real facing (she turns to the picnic)
+      _lSh.copy(state.pos).addScaledVector(_armFace.tangent, -SHOULDER_DX).add(jitter); _lSh.y += SHOULDER_DY;
+      _rSh.copy(state.pos).addScaledVector(_armFace.tangent,  SHOULDER_DX).add(jitter); _rSh.y += SHOULDER_DY;
       leftArm.pivot.position.copy(_lSh);
       rightArm.pivot.position.copy(_rSh);
-      poseArm(leftArm, -1, state.leftLatched, state.leftAnchor, keys.KeyA, airborneFree, _lSh, faceInfo);
-      poseArm(rightArm, 1, state.rightLatched, state.rightAnchor, keys.KeyD, airborneFree, _rSh, faceInfo);
+      poseArm(leftArm, -1, state.leftLatched, state.leftAnchor, keys.KeyA, airborneFree, _lSh, _armFace);
+      poseArm(rightArm, 1, state.rightLatched, state.rightAnchor, keys.KeyD, airborneFree, _rSh, _armFace);
 
       climberGroup.updateMatrixWorld(true);
       headGroup.getWorldPosition(_headW);
