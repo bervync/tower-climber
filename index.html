@@ -185,6 +185,9 @@
     #summit-hud { position: absolute; z-index: 12; top: calc(66px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none;
       opacity: 0; transition: opacity 2.5s 3s; color: rgba(236,238,252,.84); text-shadow: 0 1px 8px rgba(8,12,40,.75); font: 500 15px 'Inter', sans-serif; letter-spacing: .08em; white-space: nowrap; font-variant-numeric: tabular-nums; }
     body.summit #summit-hud { opacity: 1; }
+    #man-say { position: absolute; z-index: 13; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; transform: translate(-50%, calc(-100% - 12px)); max-width: 210px; padding: 8px 13px;
+      border-radius: 15px; background: rgba(255,252,246,.93); color: #2a2430; font: 500 13px/1.35 'Inter', sans-serif; text-align: center; box-shadow: 0 2px 14px rgba(10,10,40,.3); }
+    #man-say::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 11px; height: 11px; background: rgba(255,252,246,.93); transform: translateX(-50%) rotate(45deg); }
     #look-hint { position: absolute; z-index: 12; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 1.2s;
       color: rgba(236,238,252,.78); text-shadow: 0 1px 8px rgba(8,12,40,.75); font: 500 11px 'Inter', sans-serif; letter-spacing: .16em; white-space: nowrap; text-align: center; }
     body.can-look #look-hint { opacity: 1; } body.looked #look-hint { opacity: 0; }
@@ -233,7 +236,7 @@
       <div class="panel alt-panel">
         <div>
           <div class="label">Altitude</div>
-          <div><span id="altitude-text" class="alt-value">0.0m</span><span class="alt-sub">/ <span id="summit-height-text">54.0m</span></span></div>
+          <div><span id="altitude-text" class="alt-value">0.0m</span><span class="alt-sub">/ <span id="summit-height-text">90.0m</span></span></div>
         </div>
         <div class="alt-track"><div id="altitude-bar"></div></div>
       </div>
@@ -278,7 +281,7 @@
           <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 35 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 46 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -298,6 +301,7 @@
       </div>
     </div>
 
+    <div id="man-say"></div>
     <div id="look-hint"><svg viewBox="0 0 34 14"><path d="M3 7h28M3 7l4-4M3 7l4 4M31 7l-4-4M31 7l-4 4"/></svg>drag to look around</div>
 
     <!-- Summit: quiet stats, the view stays free -->
@@ -599,7 +603,7 @@
 
     // Two-strand interlaced knot ring for the pad around the tower base (decal radius 5.4 m)
     function makeKnotRingTexture() {
-      const S = 1024, cx = S / 2, k = S / 2 / 5.4;
+      const S = LOW ? 512 : 1024, cx = S / 2, k = S / 2 / 5.4;
       const [c, g] = newCanvas(S, S);
       const r0 = 4.4 * k, A = 0.42 * k, n = 8;
       const pt = (th, sgn) => { const r = r0 + sgn * A * Math.sin(n * th); return [cx + r * Math.cos(th), cx + r * Math.sin(th)]; };
@@ -796,7 +800,7 @@
 
     const TOWER_HALF_WIDTH = 2.2;
     const TIER_HEIGHT = 3.0;
-    const NUM_TIERS = 18;
+    const NUM_TIERS = 30;
     const SUMMIT_FACES = (() => {                                   // the two faces that look most toward the sun stay whole for the last 3 tiers
       const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];                // outward normals (x, z) of faces 0..3
       return [0, 1, 2, 3].sort((a, b) => -(N[b][0] * SUN_FLAT.x + N[b][1] * SUN_FLAT.z) + (N[a][0] * SUN_FLAT.x + N[a][1] * SUN_FLAT.z)).slice(0, 2);
@@ -971,6 +975,7 @@
     //      sea of cloud, with tall ridges and a few peaks rising around it ----------------
     const MIST_Y = -30;
     const cloudMats = [];
+    const cloudTime = { value: 0 };      // drives the slow ripple in every cloud
     let forest = null;      // instanced trees, kept so the ones in front of the camera can be hidden
     const rocks = [];
     let seaMat = null;
@@ -994,7 +999,7 @@
       const dip = 1 - 0.75 * Math.exp(-(dAz * dAz) / 0.1);
       let A = 100 + 55 * Math.sin(ang * 3 + 1.0) + 35 * Math.sin(ang * 7 + 0.4) + 20 * Math.sin(ang * 13 + 2.0);
       A = Math.max(35, A) * (0.75 + 0.25 * Math.sin(r * 0.02 + ang * 2)) * dip;
-      const ridge = THREE.MathUtils.smoothstep(r, 100, 230) * (1 - 0.6 * THREE.MathUtils.smoothstep(r, 330, 480)) * A;
+      const ridge = THREE.MathUtils.smoothstep(r, 100, 230) * (1 - 0.6 * THREE.MathUtils.smoothstep(r, 330, 480)) * A * 1.2;
 
       const rough = THREE.MathUtils.smoothstep(r, 60, 200) * (7 * Math.sin(x * 0.09) * Math.sin(z * 0.08) + 4 * Math.sin(x * 0.21 + z * 0.17));
       const edge = THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 360, 495);
@@ -1155,15 +1160,15 @@
     }
 
     function buildForest() {
-      const N = 170;
-      const coneA = new THREE.ConeGeometry(1.5, 3.6, 6);  coneA.translate(0, 0.9 + 1.8, 0);
-      const coneB = new THREE.ConeGeometry(1.05, 2.8, 6); coneB.translate(0, 2.7 + 1.4, 0);
-      const trunk = new THREE.CylinderGeometry(0.18, 0.24, 1.4, 5); trunk.translate(0, 0.7, 0);
+      const N = 190;
+      // a real pine: a bare trunk, then five stacked cones getting narrower; about 25 m tall at scale 1
+      const cone = (r, h, y) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y + h / 2, 0); return g; };
+      const crown = mergeGeometries([cone(4.0, 7, 4.5), cone(3.4, 6.5, 8.5), cone(2.8, 6, 12.5), cone(2.1, 5.5, 16.5), cone(1.4, 5, 20.5)]);
+      const trunk = new THREE.CylinderGeometry(0.3, 0.46, 7, 5); trunk.translate(0, 3.5, 0);
       const leafMat = new THREE.MeshLambertMaterial({ flatShading: true, map: scaleTex });
       addRim(leafMat, 0.1);
       const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3f40, flatShading: true });
-      const A = new THREE.InstancedMesh(coneA, leafMat, N);
-      const B = new THREE.InstancedMesh(coneB, leafMat, N);
+      const A = new THREE.InstancedMesh(crown, leafMat, N);
       const T = new THREE.InstancedMesh(trunk, trunkMat, N);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
       const col = new THREE.Color();
@@ -1172,22 +1177,22 @@
         let x = 0, z = 0, h = 0, tries = 0;
         do {
           const ang = rand() * Math.PI * 2;
-          const r = 17 + Math.pow(rand(), 1.6) * 170;
+          const r = 22 + Math.pow(rand(), 1.6) * 170;
           x = Math.cos(ang) * r; z = Math.sin(ang) * r; h = terrainH(x, z);
         } while ((h < -22 || h > 60) && ++tries < 40);
         const ok = h >= -22 && h <= 60;
-        const sc = ok ? 0.8 + rand() * 0.9 : 0.0001;
+        const sc = ok ? 0.6 + rand() * 0.7 : 0.0001;
         p.set(x, h - 0.05, z);
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
         s.set(sc, sc * (0.9 + rand() * 0.4), sc);
         m.compose(p, q, s);
         forestMats.push(m.clone()); forestX[i] = x; forestZ[i] = z;
-        A.setMatrixAt(i, m); B.setMatrixAt(i, m); T.setMatrixAt(i, m);
+        A.setMatrixAt(i, m); T.setMatrixAt(i, m);
         col.setHSL(0.40 + rand() * 0.06, 0.28 + rand() * 0.08, 0.17 + rand() * 0.08);
-        A.setColorAt(i, col); B.setColorAt(i, col);
+        A.setColorAt(i, col);
       }
-      [A, B, T].forEach((o) => { o.castShadow = false; o.receiveShadow = false; scene.add(o); });
-      forest = { A, B, T, N, mats: forestMats, x: forestX, z: forestZ, hidden: new Uint8Array(N) };
+      [A, T].forEach((o) => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; scene.add(o); });
+      forest = { A, T, N, mats: forestMats, x: forestX, z: forestZ, hidden: new Uint8Array(N) };
     }
 
     function buildRocks() {
@@ -1240,6 +1245,12 @@
       geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
       geo.computeVertexNormals();
       const cm = new THREE.MeshLambertMaterial({ color: 0xc4d0f5, flatShading: true });
+      const camp = sMax * 0.1;                                  // bigger clouds ripple a little more
+      cm.onBeforeCompile = (sh) => {                           // slow, soft waves through the puffs, so the clouds never sit perfectly still
+        sh.uniforms.uCT = cloudTime; sh.uniforms.uCA = { value: camp };
+        sh.vertexShader = 'uniform float uCT;\nuniform float uCA;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\ntransformed += vec3(sin(position.x * 0.045 + position.z * 0.03 + uCT * 0.45), 0.55 * sin(position.y * 0.08 + position.x * 0.035 + uCT * 0.6), cos(position.z * 0.05 + position.y * 0.04 + uCT * 0.4)) * uCA;');
+      };
       cloudMats.push(cm);
       const mesh = new THREE.Mesh(geo, cm);
       mesh.frustumCulled = false;
@@ -1247,7 +1258,7 @@
     }
 
     function buildClouds() {
-      scene.add(buildPolyClouds(LOW ? 10 : 16, 110, 420, -10, 95, 14, 26, 0.5));      // drifting banks around the tower
+      scene.add(buildPolyClouds(LOW ? 10 : 16, 110, 420, -10, 135, 14, 26, 0.5));      // drifting banks around the tower
     }
 
     function buildEnvironment() {
@@ -1321,19 +1332,30 @@
       towerLights.push({ y, size, core, glow, pl, phase: towerLights.length * 0.55 });
     }
 
+    const restSpots = [];     // where each rest platform is (the cheering budgies use these)
+
     function buildTelecomTower() {
       const w = TOWER_HALF_WIDTH;
       const corners = [[-w, w], [w, w], [w, -w], [-w, -w]];
 
-      const missingFaceByTier = { 1: 2, 2: 0, 3: 3, 4: 1, 5: 0, 7: 3, 9: 0, 10: 2, 12: 0, 13: 1 };   // low tiers: every side has a gap early on
+      const missingFaceByTier = { 1: 2, 2: 0, 3: 3, 4: 1, 5: 0, 7: 3, 9: 0, 10: 2, 12: 0, 13: 1, 16: 3, 18: 1, 19: 2 };   // low tiers: every side has a gap early on
 
+      // Around three quarters of the way up, two stretches of one face each are boarded up with planks: not climbable
+      const BF1 = (SUMMIT_FACES[0] + 2) % 4, BF2 = (SUMMIT_FACES[1] + 2) % 4;
+      const boardStretches = [{ f: BF1, t0: 20, t1: 23 }, { f: BF2, t0: 23, t1: 26 }];
+      const boarded = (t, f) => boardStretches.some((b) => b.f === f && t >= b.t0 && t < b.t1);
+      const rpDims = (face) => ({ width: face % 2 ? 1.5 : 3.4, depth: face % 2 ? 3.4 : 1.5 });
       const restPlatforms = [
         { tier: 3,  face: 0, width: 3.4, depth: 1.5 },
         { tier: 6,  face: 1, width: 1.5, depth: 3.4 },
         { tier: 8,  face: 3, width: 1.5, depth: 3.4 },
         { tier: 11, face: 0, width: 3.4, depth: 1.5 },
         { tier: 14, face: 2, width: 3.4, depth: 1.5 },
-        { tier: 17, face: SUMMIT_FACE, width: SUMMIT_FACE % 2 ? 1.6 : 3.6, depth: SUMMIT_FACE % 2 ? 3.6 : 1.6 }
+        { tier: 17, face: 1, width: 1.5, depth: 3.4 },
+        { tier: 20, face: (BF1 + 1) % 4, ...rpDims((BF1 + 1) % 4) },
+        { tier: 23, face: (BF2 + 2) % 4, ...rpDims((BF2 + 2) % 4) },
+        { tier: 26, face: BF2, ...rpDims(BF2) },
+        { tier: NUM_TIERS - 1, face: SUMMIT_FACE, width: SUMMIT_FACE % 2 ? 1.6 : 3.6, depth: SUMMIT_FACE % 2 ? 3.6 : 1.6 }
       ];
 
       for (let t = 0; t < NUM_TIERS; t++) {
@@ -1356,7 +1378,7 @@
           const [xB, zB] = corners[(f + 1) % 4];
           const topT = t >= NUM_TIERS - 3;
           const isMissing = !topT && missingFaceByTier[t] === f;
-          const sol = !(topT && !SUMMIT_FACES.includes(f));     // top 3 tiers: the whole tower is drawn, but only the sun-facing faces can be climbed
+          const sol = !(topT && !SUMMIT_FACES.includes(f)) && !boarded(t, f);     // top 3 tiers: the whole tower is drawn, but only the sun-facing faces can be climbed
 
           if (!isMissing) {
             addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat, sol);
@@ -1379,23 +1401,28 @@
             if (rp.face === 1) addPlatform(offset, py, 0, rp.width, 0.35, rp.depth, matWood);
             if (rp.face === 2) addPlatform(0, py, -offset, rp.width, 0.35, rp.depth, matWood);
             if (rp.face === 3) addPlatform(-offset, py, 0, rp.width, 0.35, rp.depth, matWood);
+            const pxz = [[0, offset], [offset, 0], [0, -offset], [-offset, 0]][rp.face];
+            restSpots.push({ tier: t, face: rp.face, x: pxz[0], z: pxz[1], y: py, alongN: rp.face % 2 ? rp.width : rp.depth });
           }
         });
       }
 
-      // Top 3 tiers: the two faces turned away from the sun are boarded up with planks, so it is clear they cannot be climbed
+      // Plank boards: the top 3 tiers (the two faces turned away from the sun) and the two stretches three quarters of the way up
       {
         const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-        const yA = (NUM_TIERS - 3) * TIER_HEIGHT + 0.35, yB = NUM_TIERS * TIER_HEIGHT - 0.3;
         const plankZ = new THREE.BoxGeometry(w * 2 + 0.25, 0.5, 0.09), plankX = new THREE.BoxGeometry(0.09, 0.5, w * 2 + 0.25);
-        for (let f = 0; f < 4; f++) {
-          if (SUMMIT_FACES.includes(f)) continue;
+        const board = (f, yA, yB) => {
           let k = 0;
           for (let y = yA; y < yB; y += 0.62, k++) {
             const o = w + 0.14 + (k % 2) * 0.02;
-            addMesh(N[f][0] ? plankX : plankZ, k % 3 === 1 ? matWoodTrim : matWood, N[f][0] * o, y, N[f][1] * o);
+            const pm = (k + f) % 3 === 1 ? matWoodTrim : matWood, pg = (N[f][0] ? plankX : plankZ).clone();
+            pg.translate(N[f][0] * o, y, N[f][1] * o);
+            if (!barBatches.has(pm)) barBatches.set(pm, []);
+            barBatches.get(pm).push(pg);                       // merged with the bars in flushBarBatches: one draw call per material
           }
-        }
+        };
+        for (let f = 0; f < 4; f++) if (!SUMMIT_FACES.includes(f)) board(f, (NUM_TIERS - 3) * TIER_HEIGHT + 0.35, NUM_TIERS * TIER_HEIGHT - 0.3);
+        boardStretches.forEach((b) => board(b.f, b.t0 * TIER_HEIGHT + 0.35, b.t1 * TIER_HEIGHT - 0.3));
       }
 
       // Summit deck + antenna mast
@@ -1411,7 +1438,7 @@
       addMesh(new THREE.CylinderGeometry(0.06, 0.06, SUMMIT_Y, 6), matSteelPlain, 0, SUMMIT_Y / 2, 0, { shadow: false, receive: false });
 
       // Red obstruction lights: spaced so at least one is always in view above you
-      [14, 28, 42].forEach((y) => {
+      [14, 28, 42, 56, 70, 84].forEach((y) => {
         addMesh(new THREE.SphereGeometry(0.16, 10, 8), matSteelPlain, 0, y, 0, { shadow: false, receive: false });
         addTowerLight(y, 1.5, false);
       });
@@ -1584,7 +1611,9 @@
     const SWING_MAX_X = 4.0;
     const SWING_MAX_UP = 6.5;
     const SWING_MAX_DOWN = -4.0;
-    const EXHAUST_RECOVER = 35;      // grip a spent hand needs before it can grab again
+    const ZERO_HOLD = 1.0;           // seconds a burnt-out hand stays at zero before it starts recharging
+    const LEEWAY_GRIP = 14;          // a burnt-out hand may grab again while the other hand is the only one holding: it gets this much grip so it can start recharging
+    const EXHAUST_RECOVER = 22;      // grip a spent hand needs before it can grab again
     const GRAVITY = -18.0;
 
     // ---- swing / pendulum feel (while gripping) ----
@@ -1599,8 +1628,8 @@
     const GRIP_VEL_DOWN = -6.0;
 
     // ---- end-of-run par (only ever shown on the summit card) ----
-    const PAR_MOVES = 60;            // hand grabs
-    const PAR_TIME = 150;            // seconds
+    const PAR_MOVES = 100;            // hand grabs
+    const PAR_TIME = 260;            // seconds
     const PLANE_DEPTH = TOWER_HALF_WIDTH + 0.65;
 
     // Face planes: 0 = Front (+Z), 1 = Right (+X), 2 = Back (-Z), 3 = Left (-X)
@@ -1615,6 +1644,7 @@
       leftLatched: false,
       rightLatched: false,
       leftExhausted: false,
+      leftLock: 0, rightLock: 0, leftMercyCd: 0, rightMercyCd: 0, leftOnMercy: false, rightOnMercy: false,
       rightExhausted: false,
       velT: 0,            // sideways velocity in the face plane (airborne)
       swingVelT: 0,       // body velocity while gripping (pendulum + flick momentum, used on release)
@@ -1664,10 +1694,10 @@
     ];
     function getFaceOrientation(face) { return FACES[((face % 4) + 4) % 4]; }
 
-    const END = { active: false, free: false, tgtOn: false, target: new THREE.Vector3(), armAt: -1, et: 0, dirty: false,
+    const END = { sayHead: new THREE.Vector3(), active: false, free: false, tgtOn: false, target: new THREE.Vector3(), armAt: -1, et: 0, dirty: false, cheerDirty: true,
       seatT: -1, sitK: 0, seatP: new THREE.Vector3(), seatYaw: 0, heli: null, props: null, hy: 0 };
     function resetClimber() {
-      END.free = false; END.tgtOn = false; END.seatT = -1; END.sitK = 0; END.armAt = -1; END.dirty = true;
+      END.free = false; END.tgtOn = false; END.seatT = -1; END.sitK = 0; END.armAt = -1; END.dirty = true; END.cheerDirty = true;
       state.currentFace = 0;
       state.planeOffset = 0;
       state.bodyLeanAngle = 0;
@@ -1679,6 +1709,7 @@
       state.rightLatched = false;
       state.leftExhausted = false;
       state.rightExhausted = false;
+      state.leftLock = 0; state.rightLock = 0; state.leftMercyCd = 0; state.rightMercyCd = 0; state.leftOnMercy = false; state.rightOnMercy = false;
       state.velT = 0;
       state.swingVelT = 0;
       state.swingVelY = 0;
@@ -2129,6 +2160,73 @@
         o.start(t0); o.stop(t0 + dur + 0.05);
       }
 
+      let boxTimer = null, boxStep = 0, boxNext = 0, boxG = null, boxV = null, boxP = null;
+      function bxNoise(t0, freq, q, dur, vol) {
+        const s = ctx.createBufferSource(); s.buffer = whiteBuf;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        s.connect(f); f.connect(g); g.connect(boxG); s.start(t0, Math.random() * 0.5, dur + 0.05);
+      }
+      function bxTone(t0, f0, f1, dur, vol) {
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.7);
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(boxG); o.start(t0); o.stop(t0 + dur + 0.03);
+      }
+      // An original tune in the spirit of a lazy beach bossa: jazz chords, a walking-ish bossa bass, soft comping, and a breathy sax line.
+      const BX_BPM = 108, BX_BARS = 16;
+      const PC = { F: 53, G: 55, Gb: 54, A: 57, D: 62, C: 60 };
+      const CH = {
+        Fmaj7: [PC.F, [57, 60, 64, 67]], G7: [PC.G, [59, 62, 65, 69]], Gm7: [PC.G, [58, 62, 65, 69]], Gb7: [PC.Gb, [58, 61, 64, 68]],
+        Am7: [PC.A, [60, 64, 67, 71]], D7: [PC.D, [66, 69, 72, 76]], C7: [PC.C, [64, 67, 70, 74]], C7b9: [PC.C, [64, 67, 70, 73]]
+      };
+      const PROG = ['Fmaj7', 'Fmaj7', 'G7', 'G7', 'Gm7', 'Gb7', 'Fmaj7', 'Fmaj7', 'Am7', 'D7', 'Gm7', 'C7', 'Am7', 'D7', 'Gm7', 'C7b9'];
+      const MEL = [   // [sixteenth in bar, midi, length in sixteenths]
+        [[2, 69, 3], [5, 72, 3], [8, 76, 6]], [[2, 74, 2], [4, 72, 2], [6, 69, 4], [12, 67, 3]],
+        [[0, 71, 3], [3, 74, 3], [6, 77, 6]], [[2, 76, 2], [4, 74, 2], [6, 71, 6]],
+        [[2, 70, 3], [5, 74, 3], [8, 77, 5], [14, 74, 2]], [[0, 73, 3], [3, 70, 3], [6, 68, 2], [8, 66, 6]],
+        [[2, 69, 2], [4, 72, 4], [8, 76, 3], [11, 72, 2], [13, 69, 3]], [[2, 67, 3], [5, 69, 2], [8, 72, 8]],
+        [[0, 76, 3], [3, 79, 3], [6, 76, 2], [8, 72, 4], [12, 69, 3]], [[2, 78, 3], [5, 74, 3], [8, 72, 6]],
+        [[0, 70, 2], [2, 74, 2], [4, 77, 4], [8, 74, 3], [11, 70, 5]], [[2, 72, 3], [5, 70, 3], [8, 67, 4], [12, 64, 4]],
+        [[2, 69, 3], [5, 72, 3], [8, 76, 3], [11, 79, 5]], [[0, 78, 3], [3, 74, 3], [6, 72, 2], [8, 69, 8]],
+        [[2, 70, 2], [4, 72, 2], [6, 74, 4], [10, 70, 6]], [[2, 67, 3], [5, 64, 3], [8, 73, 2], [10, 70, 2], [12, 67, 4]]
+      ];
+      const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+      const bxStepDur = 60 / BX_BPM / 4;
+      function bxSoft(t0, m, dur, vol, type) {      // a soft plucked/electric-piano note
+        const f = hz(m);
+        for (const [mul, v, ty] of [[1, vol, type || 'triangle'], [2, vol * 0.35, 'sine']]) {
+          const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f * mul;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          o.connect(g); g.connect(boxG); o.start(t0); o.stop(t0 + dur + 0.03);
+        }
+      }
+      function bxSax(t0, m, dur) {                  // breathy sax: saw + triangle through a moving low-pass, late vibrato, a puff of air
+        const f = hz(m), len = dur * 0.94;
+        const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = f;
+        const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f;
+        const lfo = ctx.createOscillator(); lfo.frequency.value = 5.2;
+        const lg = ctx.createGain(); lg.gain.setValueAtTime(0, t0); lg.gain.linearRampToValueAtTime(f * 0.007, t0 + Math.min(0.35, len * 0.6));
+        lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.4;
+        lp.frequency.setValueAtTime(900, t0); lp.frequency.linearRampToValueAtTime(1900, t0 + 0.07); lp.frequency.linearRampToValueAtTime(1300, t0 + len);
+        const g = ctx.createGain(); const pk = 0.07;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(pk, t0 + 0.05); g.gain.setValueAtTime(pk * 0.8, t0 + Math.max(0.06, len - 0.12)); g.gain.linearRampToValueAtTime(0.0001, t0 + len + 0.05);
+        const gs = ctx.createGain(); gs.gain.value = 0.55; const gt = ctx.createGain(); gt.gain.value = 0.7;
+        o1.connect(gs); o2.connect(gt); gs.connect(lp); gt.connect(lp); lp.connect(g); g.connect(boxG);
+        o1.start(t0); o2.start(t0); lfo.start(t0); const end = t0 + len + 0.1; o1.stop(end); o2.stop(end); lfo.stop(end);
+        bxNoise(t0, 2400, 0.9, 0.08, 0.012);
+      }
+      const bxMel = {}; MEL.forEach((bar, i) => bar.forEach(([st, m, d]) => { bxMel[i * 16 + st] = [m, d]; }));
+      function bxStep(s, t0) {                      // s runs over the whole 16-bar tune
+        const d = s % 32, b = s % 16, bar = Math.floor(s / 16) % BX_BARS, ch = CH[PROG[bar]];
+        if (d % 2 === 0) bxNoise(t0, 4800, 1.4, 0.035, d % 4 === 0 ? 0.03 : 0.018);                       // hats
+        if (b === 4 || b === 12) bxNoise(t0, 2600, 1.2, 0.05, 0.018);                                    // foot hat
+        if (b === 0 || b === 6 || b === 8 || b === 14) { bxTone(t0, 320, 150, 0.12, b === 6 || b === 14 ? 0.07 : 0.11); bxNoise(t0, 900, 1.0, 0.035, b === 6 || b === 14 ? 0.03 : 0.05); }   // bossa kick: a small speaker only gives the thump's click
+        if (d === 0 || d === 6 || d === 12 || d === 20 || d === 24) { bxTone(t0, 820, 690, 0.05, 0.05); bxNoise(t0, 1900, 3, 0.03, 0.035); }   // cross-stick clave
+        if (b === 0 || b === 8) bxSoft(t0, ch[0], bxStepDur * 5, 0.11);                                  // bass: root on 1 and 3
+        if (b === 6 || b === 14) bxSoft(t0, ch[0] + 7, bxStepDur * 3.4, 0.085);                          // ...fifth on the "and" of 2 and 4
+        if (b === 0 || b === 6 || b === 10 || b === 14) for (const m of ch[1]) bxSoft(t0, m, bxStepDur * 2.6, 0.03);   // soft chord comping
+      }
       return {
         init,
         grip() {                                 // a low, round tap on a big metal tube: a few soft, slightly inharmonic partials
@@ -2144,6 +2242,17 @@
           tone(f, f * 0.995, 0.24, 0.035, 'sine', 0.003);
           tone(f * 1.59, f * 1.58, 0.14, 0.012, 'sine', 0.003);
           burst(900, 1.5, 0.025, 0.012);
+        },
+        tweet(vol = 1, pitch = 1) {              // a soft, cheerful budgie tweet: three quick glides
+          const v = 0.028 * vol, p = pitch;
+          tone(1900 * p, 2600 * p, 0.07, v, 'sine', 0.008);
+          setTimeout(() => tone(2200 * p, 2800 * p, 0.06, v * 0.9, 'sine', 0.008), 95);
+          setTimeout(() => tone(2500 * p, 1900 * p, 0.11, v * 0.8, 'sine', 0.01), 190);
+        },
+        firework(vol = 1) {                      // a far-off, soft thump with a faint crackle after it
+          tone(130, 52, 0.45, 0.04 * vol, 'sine', 0.015);
+          burst(520, 0.8, 0.5, 0.014 * vol);
+          setTimeout(() => burst(1700, 1.4, 0.28, 0.007 * vol), 220);
         },
         chirp()   { tone(900, 1150, 0.09, 0.02, 'sine', 0.02); setTimeout(() => tone(1150, 820, 0.12, 0.016, 'sine', 0.02), 90); },
         land(impact) {
@@ -2166,6 +2275,35 @@
           const amp = Math.min(1, strain * 1.1 + tension * 0.6);
           breathG.gain.setTargetAtTime(0.06 * amp * env * env, now, 0.12);
         },
+        boxStart() {                              // a tiny speaker playing a chill bossa nova groove: kick, cross-stick clave, soft hats
+          if (!ctx || boxTimer) return;
+          const now = ctx.currentTime;
+          boxG = ctx.createGain(); boxG.gain.setValueAtTime(0.0001, now); boxG.gain.linearRampToValueAtTime(1, now + 1.5);
+          // a tiny speaker: thin (nothing below ~400 Hz, nothing above ~3 kHz), a little buzz from soft clipping, quiet, and placed in the scene
+          const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400; hp.Q.value = 0.8;
+          const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1500; pk.Q.value = 1.1; pk.gain.value = 5;
+          const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2900;
+          const sh = ctx.createWaveShaper(); const cv = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = (i - 128) / 128; cv[i] = Math.tanh(2.4 * x) / Math.tanh(2.4); } sh.curve = cv;
+          boxV = ctx.createGain(); boxV.gain.value = 0.34;
+          boxG.connect(hp); hp.connect(pk); pk.connect(sh); sh.connect(lp); lp.connect(boxV);
+          boxP = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+          if (boxP) { boxV.connect(boxP); boxP.connect(master); } else boxV.connect(master);
+          boxNext = now + 0.1; boxStep = 0;
+          const stepDur = bxStepDur;
+          boxTimer = setInterval(() => {
+            if (!ctx || ctx.state !== 'running') return;
+            while (boxNext < ctx.currentTime + 0.15) { bxStep(boxStep, boxNext); boxNext += stepDur; boxStep = (boxStep + 1) % (BX_BARS * 16); }
+          }, 40);
+        },
+        boxStop() {
+          if (boxTimer) { clearInterval(boxTimer); boxTimer = null; }
+          if (ctx && boxG) { boxG.gain.setTargetAtTime(0, ctx.currentTime, 0.2); boxG = null; }
+        },
+        boxSpatial(pan, vol) {                   // where the speaker is relative to the camera: left/right and how far
+          if (!ctx || !boxV) return;
+          boxV.gain.setTargetAtTime(vol, ctx.currentTime, 0.12);
+          if (boxP) boxP.pan.setTargetAtTime(pan, ctx.currentTime, 0.12);
+        },
         toggleMute() {
           muted = !muted;
           if (master) master.gain.setTargetAtTime(muted ? 0 : 0.6, ctx.currentTime, 0.15);
@@ -2180,8 +2318,8 @@
     // 7. CORE PHYSICS, GRIP STAMINA & REST
     // =========================================================================
     const STAMINA_HANDS = [
-      { latched: 'leftLatched',  grip: 'leftGrip',  spent: 'leftExhausted',  key: 'KeyA' },
-      { latched: 'rightLatched', grip: 'rightGrip', spent: 'rightExhausted', key: 'KeyD' }
+      { latched: 'leftLatched',  grip: 'leftGrip',  spent: 'leftExhausted',  lock: 'leftLock',  mercyCd: 'leftMercyCd',  onMercy: 'leftOnMercy',  key: 'KeyA' },
+      { latched: 'rightLatched', grip: 'rightGrip', spent: 'rightExhausted', lock: 'rightLock', mercyCd: 'rightMercyCd', onMercy: 'rightOnMercy', key: 'KeyD' }
     ];
     const _lShoulder = new THREE.Vector3();
     const _rShoulder = new THREE.Vector3();
@@ -2246,13 +2384,22 @@
 
       const wasL = state.leftLatched, wasR = state.rightLatched;
 
-      // --- latch (a spent hand can't grab until it has recovered) ---
-      if (keys.KeyA && !state.leftExhausted && state.leftGrip > 0) {
-        if (!state.leftLatched && findBestGrabPoint(_lShoulder, _grab)) { state.leftLatched = true; state.leftAnchor.copy(_grab); }
+      // --- latch (a spent hand can't grab until it has recovered, except for a "mercy grab" while the other hand is the only one holding) ---
+      const spentL = state.leftExhausted || state.leftGrip <= 0, spentR = state.rightExhausted || state.rightGrip <= 0;
+      const mercyL = spentL && state.rightLatched && !state.leftLatched && state.leftMercyCd <= 0;
+      const mercyR = spentR && state.leftLatched && !state.rightLatched && state.rightMercyCd <= 0;
+      if (keys.KeyA && (!spentL || mercyL)) {
+        if (!state.leftLatched && findBestGrabPoint(_lShoulder, _grab)) {
+          state.leftLatched = true; state.leftAnchor.copy(_grab);
+          if (spentL) { state.leftGrip = Math.max(state.leftGrip, LEEWAY_GRIP); state.leftExhausted = false; state.leftLock = 0; state.leftOnMercy = true; }
+        }
       } else state.leftLatched = false;
 
-      if (keys.KeyD && !state.rightExhausted && state.rightGrip > 0) {
-        if (!state.rightLatched && findBestGrabPoint(_rShoulder, _grab)) { state.rightLatched = true; state.rightAnchor.copy(_grab); }
+      if (keys.KeyD && (!spentR || mercyR)) {
+        if (!state.rightLatched && findBestGrabPoint(_rShoulder, _grab)) {
+          state.rightLatched = true; state.rightAnchor.copy(_grab);
+          if (spentR) { state.rightGrip = Math.max(state.rightGrip, LEEWAY_GRIP); state.rightExhausted = false; state.rightLock = 0; state.rightOnMercy = true; }
+        }
       } else state.rightLatched = false;
 
       // --- feet ---
@@ -2273,13 +2420,23 @@
       state.pulling = bodyAboveHands;
 
       const hands = STAMINA_HANDS;
+      // Dragging the body (mouse steering while gripping) stops grip from recharging, and any upward drag
+      // costs grip even when the body is still below the hands.
+      const dragging = handCount > 0 && state.steer > 0.12;
+      const dragUp = dragging && state.swingVelY > 0.12;
       for (const h of hands) {
-        if (state[h.latched]) {
+        if (state[h.mercyCd] > 0) state[h.mercyCd] -= dt;
+        if (state[h.onMercy] && state[h.grip] >= 25) state[h.onMercy] = false;
+        if (state[h.lock] > 0) {                           // burnt out: grip sits at zero for a while before it can recharge
+          state[h.lock] -= dt; state[h.grip] = 0;
+        } else if (state[h.latched]) {
           if (state.isResting)        state[h.grip] += 45 * dt;
           else if (bodyAboveHands)    state[h.grip] -= (handCount === 1 ? 30 : 22) * dt;  // one-handed lock-off is harder
-          else                        state[h.grip] += 18 * dt;
+          else if (dragUp)            state[h.grip] -= (handCount === 1 ? 17 : 12) * dt;  // hauling upward, even from a hang
+          else if (handCount === 1 && !anyFootGrounded) state[h.grip] -= 3 * dt;           // hanging by one hand still tires it, very slowly: time for the other hand to recover
+          else                        state[h.grip] += 18 * (dragging ? 0.4 : 1) * dt;
         } else {
-          state[h.grip] += (anyFootGrounded ? 35 : 22) * dt;                               // free hand recharges
+          state[h.grip] += (anyFootGrounded ? 35 : 22) * (dragging ? 0.55 : 1) * dt;       // free hand recharges, a bit slower while the body is being dragged
         }
         state[h.grip] = Math.min(MAX_GRIP, state[h.grip]);
 
@@ -2287,6 +2444,8 @@
           state[h.grip] = 0;
           state[h.latched] = false;
           state[h.spent] = true;
+          state[h.lock] = ZERO_HOLD;
+          if (state[h.onMercy]) { state[h.onMercy] = false; state[h.mercyCd] = 1.5; }   // a mercy grab that burns out can't be repeated straight away
           if (IS_TOUCH) keys[h.key] = false;   // on touch a spent hand stays off until you tap it again
         }
         if (state[h.spent] && state[h.grip] >= EXHAUST_RECOVER) state[h.spent] = false;
@@ -2680,20 +2839,20 @@
     // while it is low (higher up they are far below and just part of the view).
     const _zeroM = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
     function cullForeground() {
-      const cx = camera.position.x, cz = camera.position.z, low = camera.position.y < 24;
+      const cx = camera.position.x, cz = camera.position.z, low = camera.position.y < 42;
       if (forest) {
         let changed = false;
         for (let i = 0; i < forest.N; i++) {
           const dx = forest.x[i] - cx, dz = forest.z[i] - cz;
-          const hide = low && dx * dx + dz * dz < 15 * 15 ? 1 : 0;
+          const hide = low && dx * dx + dz * dz < 19 * 19 ? 1 : 0;
           if (hide !== forest.hidden[i]) {
             forest.hidden[i] = hide;
             const m = hide ? _zeroM : forest.mats[i];
-            forest.A.setMatrixAt(i, m); forest.B.setMatrixAt(i, m); forest.T.setMatrixAt(i, m);
+            forest.A.setMatrixAt(i, m); forest.T.setMatrixAt(i, m);
             changed = true;
           }
         }
-        if (changed) { forest.A.instanceMatrix.needsUpdate = true; forest.B.instanceMatrix.needsUpdate = true; forest.T.instanceMatrix.needsUpdate = true; }
+        if (changed) { forest.A.instanceMatrix.needsUpdate = true; forest.T.instanceMatrix.needsUpdate = true; }
       }
       for (const r of rocks) r.visible = !(low && Math.hypot(r.position.x - cx, r.position.z - cz) < 10);
     }
@@ -2741,7 +2900,12 @@
         sp.scale.set(26, 26, 1);
         sp.position.set(0.1, 0.82, -0.35).normalize().multiplyScalar(1400);
         stars.add(sp);
-      }
+      },
+      () => { if (!END.heli) END.heli = buildHeli(); },                                   // ending props: built now (hidden), one per frame
+      () => { if (!END.props) END.props = buildPicnic(); },
+      () => { if (!END.man) END.man = buildMan(); },
+      () => { if (!END.birds) END.birds = [buildBird(true), buildBird(false)]; },
+      () => { try { renderer.compile(scene, camera); } catch (e) {} }                       // compile their shaders ahead of time
     ];
     function updateVista(timeSec) {
       if (state.pos.y > SUMMIT_Y * 0.25 && earlySteps.length) earlySteps.shift()();
@@ -2752,7 +2916,7 @@
     }
 
     // ---- the watcher on the mountain: sits while she climbs, stands, waves and hops once she is up ----
-    const PEAK_D = 440, PEAK_TOP = 172;
+    const PEAK_D = 440, PEAK_TOP = 205;
     let guy = null;
     function createGuy() {
       const M = (c) => new THREE.MeshBasicMaterial({ color: c, fog: false });
@@ -2882,10 +3046,10 @@
         const m = new THREE.Mesh(g, mat); m.position.set(x, topY - h / 2, z); scene.add(m);
       };
       const px = SUN_FLAT.x * PEAK_D, pz = SUN_FLAT.z * PEAK_D, tx = -SUN_FLAT.z, tz = SUN_FLAT.x;
-      mk(9, 130, 270, px, pz, PEAK_TOP);
+      mk(9, 130, 303, px, pz, PEAK_TOP);
       const sx = px + tx * 150, sz = pz + tz * 150, sTop = PEAK_TOP - 36;
-      mk(6, 100, 220, sx, sz, sTop);
-      mk(5, 90, 200, px - tx * 140, pz - tz * 140, PEAK_TOP - 52);
+      mk(6, 100, 253, sx, sz, sTop);
+      mk(5, 90, 233, px - tx * 140, pz - tz * 140, PEAK_TOP - 52);
 
       // a small tarn on the shoulder's top, and a waterfall spilling down its tower-facing side
       const water = new THREE.MeshBasicMaterial({ color: 0x78c4e2, fog: false });
@@ -2894,7 +3058,7 @@
       const dl = Math.hypot(sx, sz), dx = -sx / dl, dz = -sz / dl;       // from the shoulder toward the tower
       const wp = [], wi = [];
       for (let j = 0; j <= 8; j++) {
-        const y = sTop - j * 10, r = 6 + 94 * (sTop - y) / 220 + 2.5, w = 1.3 + j * 0.18;
+        const y = sTop - j * 10, r = 6 + 94 * (sTop - y) / 253 + 2.5, w = 1.3 + j * 0.18;
         const cx = sx + dx * r, cz = sz + dz * r;
         wp.push(cx - dz * w, y, cz + dx * w, cx + dz * w, y, cz - dx * w);
         if (j < 8) { const k = j * 2; wi.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
@@ -2903,12 +3067,37 @@
       wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi);
       scene.add(new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ color: 0xeaf7ff, fog: false, side: THREE.DoubleSide })));
       const mist = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xf0f6ff, fog: false, transparent: true, opacity: 0.7 }));
-      const yb = sTop - 80, rb = 6 + 94 * 80 / 220 + 2.5;
+      const yb = sTop - 80, rb = 6 + 94 * 80 / 253 + 2.5;
       mist.scale.set(11, 4, 11); mist.position.set(sx + dx * rb, yb, sz + dz * rb); scene.add(mist);
     }
     const earlySteps = [buildPeak, () => { guy = createGuy(); }];
     const _gv = new THREE.Vector3(), _gd = new THREE.Vector3();
     // ---- ending: the man takes a helicopter to the tower top, lowers a rope ladder, and they have a picnic ----
+    // what he says once they have sat down (loops, a little under 30 s round)
+    const SAY = [["u know", 2.4], ["i think you're really cool", 2.8], ["hahahah maybe we can ride on the heli tgt next", 3.6], ["o wait we have parachutes to use", 3.0], ["....", 1.4],
+      ["it's nice up here", 2.4], [".....", 1.4], ["but uh i dont wanna be up here too long :')", 3.4], ["maybe lets chill on the mountain or beach next, yeah?", 3.6], ["....", 1.4], ["i rly like you :)", 3.0]];
+    const SAY_TOTAL = SAY.reduce((a, l) => a + l[1], 0) + 1.5;
+    const sayEl = document.getElementById('man-say'), _sayV = new THREE.Vector3();
+    let sayIdx = -1, sayShow = false;
+    function saySet(t) {                                  // t = seconds since he began talking (<0: not yet)
+      let idx = -1, on = false;
+      if (t >= 0) {
+        let r = t % SAY_TOTAL;
+        for (let i = 0; i < SAY.length; i++) { if (r < SAY[i][1]) { idx = i; on = r < SAY[i][1] - 0.35; break; } r -= SAY[i][1]; }
+      }
+      if (idx !== sayIdx && idx >= 0) { sayEl.textContent = SAY[idx][0]; }
+      sayIdx = idx; sayShow = on;
+    }
+    function sayPlace(headPos) {                          // follows his head on screen; called after the camera is set for the frame
+      if (!sayShow) { sayEl.style.opacity = 0; return; }
+      camera.updateMatrixWorld();
+      _sayV.copy(headPos).project(camera);
+      if (_sayV.z > 1 || _sayV.z < -1) { sayEl.style.opacity = 0; return; }
+      const W = window.innerWidth, H = window.innerHeight;
+      sayEl.style.left = THREE.MathUtils.clamp((_sayV.x * 0.5 + 0.5) * W, 110, W - 110) + 'px';
+      sayEl.style.top = THREE.MathUtils.clamp((-_sayV.y * 0.5 + 0.5) * H, 70, H - 30) + 'px';
+      sayEl.style.opacity = 1;
+    }
     const faceAng = (dx, dz) => Math.atan2(-dz, dx);                  // heading for things that point along local +x
     const angLerp = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
     function buildHeli() {
@@ -3010,6 +3199,21 @@
         add(new THREE.PlaneGeometry(0.3, 0.3), patchMat, x, 0.34, z + (z > 0 ? 0.135 : -0.135), 0, (z > 0 ? 0 : Math.PI) + tilt, 0.05);
         add(new THREE.SphereGeometry(0.07, 6, 4), mp, x, 0.74, z);
       });
+      // a small boombox
+      const bb = new THREE.Group(); bb.position.set(-0.72, Y + 0.1, -1.2); bb.rotation.y = 0.25; g.add(bb);
+      const bAdd = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; bb.add(o); return o; };
+      const mBox = Mt(0xe9e0cc, 0x2a2418), mGrill = Mt(0x2a2d3a), mRingB = Mt(0xc4503f, 0x300f0a);
+      bAdd(new THREE.BoxGeometry(0.42, 0.2, 0.13), mBox, 0, 0, 0);
+      const spk = [];
+      for (const sx of [-0.12, 0.12]) {
+        bAdd(new THREE.CylinderGeometry(0.072, 0.072, 0.012, 12), mRingB, sx, -0.005, 0.068, Math.PI / 2);
+        spk.push(bAdd(new THREE.CylinderGeometry(0.058, 0.058, 0.016, 12), mGrill, sx, -0.005, 0.072, Math.PI / 2));
+      }
+      bAdd(new THREE.BoxGeometry(0.09, 0.04, 0.008), mGrill, 0, 0.055, 0.066);
+      bAdd(new THREE.BoxGeometry(0.004, 0.034, 0.01), Mt(0xf2a54a, 0x50300a), 0.012, 0.055, 0.07);
+      const hnd = bAdd(new THREE.TorusGeometry(0.1, 0.01, 4, 10, Math.PI), mGrill, 0, 0.1, 0); hnd.rotation.z = 0;
+      const ant = bAdd(new THREE.CylinderGeometry(0.004, 0.004, 0.28, 4), Mt(0xcfd2da), 0.17, 0.22, -0.04); ant.rotation.z = -0.35;
+      g.userData.spk = spk;
       // basket
       add(new THREE.BoxGeometry(0.45, 0.26, 0.32), Mt(0x9a6a3a, 0x1a1008), -0.8, Y + 0.13, 1.2);
       add(new THREE.TorusGeometry(0.16, 0.015, 4, 10, Math.PI), Mt(0x7a5028), -0.8, Y + 0.26, 1.2);
@@ -3072,6 +3276,241 @@
       g.visible = false; scene.add(g);
       return { g, body, head, armL: arm(-1), armR: arm(1), legL: leg(-0.19), legR: leg(0.19) };
     }
+    function buildBird(white) {
+      const Mt = (c, e = 0x151510) => new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true });
+      // real budgie colours. blue: sky-blue ball, white face mask, violet cheek patch, black throat spots,
+      // black-and-white scalloped wings and nape, dark blue tail, blue cere. white: clean white with a pink cere.
+      const mBody = Mt(white ? 0xf7f5ef : 0x4a9ae2), mFace = Mt(white ? 0xffffff : 0xf6f2e0), mNape = Mt(white ? 0xefebe2 : 0x8c909c),
+        mWing = Mt(white ? 0xe8e5dc : 0x2a2d38), mScal = Mt(white ? 0xffffff : 0xeceaf0), mTail = Mt(white ? 0xe6e2d8 : 0x2a4f9e),
+        mBeak = Mt(0xeccb82, 0x2a2008), mCere = Mt(white ? 0xf2a6b6 : 0x3f78cc), mCheek = Mt(white ? 0xcfcce0 : 0x7c55cc),
+        mEye = new THREE.MeshBasicMaterial({ color: 0x14121a }), mDot = new THREE.MeshBasicMaterial({ color: 0x1a1a22 });
+      [mBody, mFace, mWing].forEach((m) => addRim(m, 0.11));
+      const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      const add = (geo, m, x, y, z, par = inner) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); par.add(o); return o; };
+      const RX = 0.1, RY = 0.095, RZ = 0.092;
+      const surf = (dx, dy, dz) => { const l = Math.hypot(dx / RX, dy / RY, dz / RZ); return [dx / l, dy / l, dz / l]; };   // a point on the ball in that direction
+      add(new THREE.IcosahedronGeometry(1, 1), mBody, 0, 0, 0).scale.set(RX, RY, RZ);            // head and body are one round ball
+      add(new THREE.IcosahedronGeometry(0.06, 1), mFace, 0.05, 0.03, 0);                           // face mask (a very slight bump)
+      add(new THREE.IcosahedronGeometry(1, 0), mNape, -0.035, 0.055, 0).scale.set(0.058, 0.04, 0.07);   // barred nape
+      for (const z of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.012, 6, 4), mCheek, ...surf(0.55, -0.15, z * 0.8));          // cheek patch
+        add(new THREE.SphereGeometry(0.0115, 7, 5), mEye, ...surf(0.74, 0.3, z * 0.6));            // big cute eye
+        if (!white) for (const [dx, dy, dz] of [[0.9, -0.28, 0.32], [0.84, -0.42, 0.3], [0.95, -0.5, 0.2]])
+          add(new THREE.SphereGeometry(0.0055, 5, 4), mDot, ...surf(dx, dy, z * dz));                // throat spots
+      }
+      const bk = new THREE.ConeGeometry(0.017, 0.032, 4); bk.rotateZ(-Math.PI / 2);
+      add(bk, mBeak, RX + 0.006, -0.006, 0);
+      add(new THREE.SphereGeometry(0.014, 6, 4), mCere, ...surf(1, 0.14, 0));
+      const tg = new THREE.ConeGeometry(0.03, 0.15, 4); tg.rotateZ(Math.PI / 2);
+      const tail = new THREE.Group(); tail.position.set(-0.092, -0.02, 0); tail.rotation.z = 0.3; inner.add(tail);
+      add(tg, mTail, -0.07, 0, 0, tail).scale.set(1, 1, 0.5);
+      const wings = [];
+      for (const z of [-1, 1]) {
+        const pv = new THREE.Group(); pv.position.set(0.005, 0.045, z * 0.091); inner.add(pv);
+        const w1 = add(new THREE.OctahedronGeometry(1, 0), mWing, -0.024, -0.034, 0, pv); w1.scale.set(0.072, 0.046, 0.01); w1.rotation.z = 0.35;
+        const w2 = add(new THREE.OctahedronGeometry(1, 0), mScal, -0.02, -0.022, z * 0.004, pv); w2.scale.set(0.045, 0.024, 0.01); w2.rotation.z = 0.35;
+        wings.push([pv, z]);
+      }
+      g.scale.setScalar(1.6); g.visible = false; scene.add(g);
+      return { g, inner, head: inner, tail, wings, st: 0, t: 0, yaw: 0, pos: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), prev: new THREE.Vector3(), hopT: -1, next: 1.2, peck: 0 };
+    }
+    const _bh = new THREE.Vector3();
+    const _spW = new THREE.Vector3(), _spD = new THREE.Vector3(), _spR = new THREE.Vector3();
+    function birdsRun(dt, t) {
+      const E = END, tg = E.tg;
+      E.birds.forEach((b, i) => {
+        b.t += dt;
+        if (b.st === 0) { if (b.t < 0) return; b.st = 1; b.t = 0; b.g.visible = true; b.pos.copy(E.birdStart[i]); b.prev.copy(b.pos); b.tw = undefined; Sfx.tweet(0.6, i === 0 ? 1 : 0.88); }
+        const girl = i === 0;
+        if (girl) _bh.set(_headW.x, _headW.y + 0.37, _headW.z); else _bh.set(E.man.g.position.x, E.man.g.position.y + 1.17, E.man.g.position.z);
+        const perchYaw = girl ? faceAng(tg.x, tg.z) : faceAng(-tg.x, -tg.z);
+        let yawT = b.yaw, flap = 0, fold = true;
+        b.head.rotation.z = 0; b.tail.rotation.y = 0; b.inner.rotation.z = 0;
+        if (b.st === 1) {                                              // flies in and lands on a head
+          const u = Math.min(1, b.t / 2.6), e = u * u * (3 - 2 * u);
+          b.pos.lerpVectors(E.birdStart[i], _bh, e); b.pos.y += Math.sin(Math.PI * u) * 1.0 + Math.sin(t * 7 + i) * 0.05 * (1 - u);
+          const dx = b.pos.x - b.prev.x, dz = b.pos.z - b.prev.z; if (dx * dx + dz * dz > 1e-6) yawT = faceAng(dx, dz);
+          if (u > 0.9) yawT = perchYaw;
+          flap = 1 - 0.8 * sstep(u, 0.85, 1); fold = u >= 1; b.inner.rotation.z = -0.25 * (1 - u);
+          if (u >= 1) { b.st = 2; b.t = 0; Sfx.tweet(0.7, i === 0 ? 1 : 0.88); }
+        } else if (b.st === 2) {                                       // sits on the head for a while
+          b.pos.copy(_bh); yawT = perchYaw;
+          b.head.rotation.z = Math.sin(t * 2.3 + i * 2) * 0.22; b.tail.rotation.y = Math.sin(t * 3 + i) * 0.12;
+          if (b.t > 6.5) { b.st = 3; b.t = 0; b.from.copy(b.pos); const gr = E.birdGround[i]; b.to.copy(gr); }
+        } else if (b.st === 3) {                                       // flutters down to the empty side of the deck
+          const u = Math.min(1, b.t / 1.8), e = u * u * (3 - 2 * u);
+          b.pos.lerpVectors(b.from, b.to, e); b.pos.y += Math.sin(Math.PI * u) * 1.1;
+          const dx = b.pos.x - b.prev.x, dz = b.pos.z - b.prev.z; if (dx * dx + dz * dz > 1e-6) yawT = faceAng(dx, dz);
+          if (u > 0.6) { const o = E.birds[1 - i].pos; yawT = faceAng(o.x - b.pos.x, o.z - b.pos.z); }
+          flap = 1 - 0.7 * sstep(u, 0.8, 1); fold = u >= 1;
+          if (u >= 1) { b.st = 4; b.t = 0; b.hopT = -1; b.next = 1 + Math.random() * 2; Sfx.tweet(0.6, i === 0 ? 1 : 0.88); }
+        } else {                                                       // idles on the deck: hops, pecks, wags its tail
+          b.tail.rotation.y = Math.sin(t * 4 + i) * 0.15;
+          { const o = E.birds[1 - i].pos; yawT = faceAng(o.x - b.pos.x, o.z - b.pos.z); }       // always looking at each other
+          if (b.hopT >= 0) {
+            b.hopT += dt / 0.4; const u = Math.min(1, b.hopT);
+            b.pos.lerpVectors(b.from, b.to, u); b.pos.y += Math.sin(Math.PI * u) * 0.16;
+            if (u >= 1) { b.hopT = -1; b.next = 1.2 + Math.random() * 2.4; b.t = 0; b.peck = Math.random() < 0.6 ? 1.2 : 0; }
+          } else {
+            if (b.peck > 0) { b.peck -= dt; b.head.rotation.z = -Math.max(0, Math.sin(t * 9)) * 0.55; }
+            else b.head.rotation.z = Math.sin(t * 1.7 + i) * 0.15;
+            if (b.t > b.next) {
+              b.t = 0; b.from.copy(b.pos);
+              const o = E.birds[1 - i].pos;
+              for (let k = 0; k < 10; k++) {
+                const a = -1.65 + Math.random() * 0.85, bb = -1.1 + Math.random() * 2.2;
+                b.to.copy(E.W(a, bb, SUMMIT_Y + 0.15));
+                const dd = b.to.distanceTo(o);
+                if (dd > 0.5 && dd < 1.3) break;                   // stay close enough to keep each other company
+              }
+              b.hopT = 0;
+            }
+          }
+        }
+        if (b.st === 2 || b.st === 4) {                                // a little chatter while they sit
+          b.tw = (b.tw === undefined ? 2 + i * 1.3 : b.tw) - dt;
+          if (b.tw <= 0) { Sfx.tweet(0.55, i === 0 ? 1 : 0.88); b.tw = 3 + Math.random() * 3.5; }
+        }
+        b.yaw = angLerp(b.yaw, yawT, Math.min(1, dt * 6));
+        b.prev.copy(b.pos);
+        b.g.position.copy(b.pos); b.g.rotation.y = b.yaw;
+        const f = fold ? 0.12 : 0.1 + 0.55 * (0.5 + 0.5 * Math.sin(t * 30 + i)) * flap + 0.35 * flap;
+        for (const [pv, z] of b.wings) pv.rotation.x = -z * f * (fold ? 1 : 1.6);
+      });
+    }
+    // ---- cheering budgies: the white one waits on the platform a third of the way up, the blue one two thirds. They watch
+    //      her climb and tweet; when she reaches their platform they tweet and fly off, and they come back if she falls below it ----
+    const cheer = [];
+    function cheerInit() {
+      [[11, true, -0.45], [20, false, 0.45]].forEach(([tier, white, off]) => {
+        const rs = restSpots.find((r) => r.tier === tier); if (!rs) return;
+        const f = FACES[rs.face], spot = new THREE.Vector3(rs.x, rs.y + 0.17, rs.z).addScaledVector(f.normal, rs.alongN / 2 - 0.3).addScaledVector(f.tangent, off);
+        const away = spot.clone().addScaledVector(f.normal, 45).addScaledVector(f.tangent, off > 0 ? 30 : -30); away.y += 30;
+        const b = buildBird(white);
+        cheer.push({ b, white, top: rs.y, spot, away, pos: spot.clone(), from: new THREE.Vector3(), to: new THREE.Vector3(), mode: 'perch', kind: 'away', above: false, t: 0, dur: 1, yaw: 0, tw: 3, hop: 2, hopT: -1 });
+      });
+    }
+    function cheerFly(c, kind, dist) {
+      c.kind = kind; c.mode = 'fly'; c.t = 0; c.dur = kind === 'away' ? 4.2 : 3.6;
+      c.from.copy(c.pos); c.to.copy(kind === 'away' ? c.away : c.spot); c.b.g.visible = true;
+      const p = c.white ? 1 : 0.88, v = THREE.MathUtils.clamp(10 / Math.max(1, dist), 0.3, 1);
+      Sfx.tweet(v, p); if (kind === 'away') setTimeout(() => Sfx.tweet(v * 0.8, p * 1.08), 430);
+    }
+    function cheerRun(dt, t) {
+      if (END.cheerDirty) {
+        END.cheerDirty = false; if (!cheer.length) cheerInit();
+        cheer.forEach((c) => { c.mode = 'perch'; c.above = false; c.pos.copy(c.spot); c.b.g.visible = true; c.tw = 3 + Math.random() * 3; c.hopT = -1; c.hop = 2 + Math.random() * 3; c.yaw = c.b.yaw = 0; });
+      }
+      if (!cheer.length) return;
+      const feet = state.pos.y - 0.86;
+      cheer.forEach((c, k) => {
+        const g = c.b.g;
+        if (state.won) { g.visible = false; return; }
+        const dx = state.pos.x - c.pos.x, dz = state.pos.z - c.pos.z, dist = Math.hypot(dx, state.pos.y - c.pos.y, dz);
+        if (!c.above && feet > c.top - 0.15) { c.above = true; cheerFly(c, 'away', dist); }
+        else if (c.above && feet < c.top - 4) { c.above = false; cheerFly(c, 'back', dist); }
+        if (c.mode === 'gone') { g.visible = false; return; }
+        let yawT = c.yaw, flap = 0, fold = true;
+        c.b.inner.rotation.z = 0; c.b.tail.rotation.y = 0;
+        if (c.mode === 'fly') {
+          c.t += dt; const u = Math.min(1, c.t / c.dur), e = u * u * (3 - 2 * u);
+          const px = c.pos.x, pz = c.pos.z;
+          c.pos.lerpVectors(c.from, c.to, e); c.pos.y += Math.sin(Math.PI * u) * (c.kind === 'away' ? 1.6 : 1.2);
+          if ((c.pos.x - px) ** 2 + (c.pos.z - pz) ** 2 > 1e-8) yawT = faceAng(c.pos.x - px, c.pos.z - pz);
+          if (c.kind === 'back' && u > 0.8) yawT = faceAng(dx, dz);
+          flap = 1 - 0.7 * sstep(u, 0.85, 1); fold = u >= 1;
+          if (u >= 1) {
+            if (c.kind === 'away') { c.mode = 'gone'; g.visible = false; return; }
+            c.mode = 'perch'; c.tw = 4 + Math.random() * 3; Sfx.tweet(THREE.MathUtils.clamp(8 / Math.max(1, dist), 0.25, 0.8), c.white ? 1 : 0.88);
+          }
+        } else {                                                         // waiting on the platform, watching her
+          c.pos.copy(c.spot); yawT = faceAng(dx, dz);
+          c.b.inner.rotation.z = Math.sin(t * 1.6 + k * 2) * 0.1; c.b.tail.rotation.y = Math.sin(t * 3.2 + k) * 0.14;
+          c.hop -= dt;
+          if (c.hopT < 0 && c.hop <= 0) { c.hopT = 0; c.hop = 2.5 + Math.random() * 3; }
+          if (c.hopT >= 0) { c.hopT += dt / 0.35; c.pos.y += Math.sin(Math.PI * Math.min(1, c.hopT)) * 0.16; if (c.hopT >= 1) c.hopT = -1; }
+          if (dist < 22 && !c.above) { c.tw -= dt; if (c.tw <= 0) { Sfx.tweet(THREE.MathUtils.clamp(9 / dist, 0.25, 0.8), c.white ? 1 : 0.88); c.tw = 5 + Math.random() * 5; } }
+        }
+        c.yaw = angLerp(c.yaw, yawT, Math.min(1, dt * 6));
+        g.position.copy(c.pos); g.rotation.y = c.yaw; g.scale.setScalar(1.6 + Math.min(2.2, dist * 0.03));
+        g.visible = true;
+        const f = fold ? 0.12 : 0.1 + 0.55 * (0.5 + 0.5 * Math.sin(t * 30 + k)) * flap + 0.35 * flap;
+        for (const [pv, z] of c.b.wings) pv.rotation.x = -z * f * (fold ? 1 : 1.6);
+      });
+    }
+    // ---- soft fireworks far off in the dawn sky once she reaches the top: pastel bursts, one Points object, no light cost ----
+    const FW_P = 70, FW_N = 7, FW_COLORS = [[1, 0.3, 0.45], [1, 0.58, 0.15], [1, 0.9, 0.25], [0.3, 1, 0.5], [0.25, 0.9, 1], [0.5, 0.45, 1], [1, 0.35, 0.9]];   // bright, saturated colours
+    let fw = null;
+    const _fwD = new THREE.Vector3();
+    function fireworksBuild() {
+      const pos = new Float32Array(FW_N * FW_P * 3), col = new Float32Array(FW_N * FW_P * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 6, map: glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, sizeAttenuation: true }));
+      pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+      fw = { pts, pos, col, on: false, clock: 0, next: 1.5, dirty: false,
+        bursts: Array.from({ length: FW_N }, () => ({ act: false, phase: 0, t: 0, launch: new THREE.Vector3(), apex: new THREE.Vector3(), c: FW_COLORS[0], c2: FW_COLORS[1], p: new Float32Array(FW_P * 3), v: new Float32Array(FW_P * 3) })) };
+    }
+    function fireworksSpawn() {
+      const b = fw.bursts.find((x) => !x.act); if (!b) return;
+      // all around: about half of them in front of wherever the camera is looking, the rest anywhere on the full circle
+      camera.getWorldDirection(_fwD);
+      const a = Math.random() < 0.5 ? Math.atan2(_fwD.z, _fwD.x) + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2, d = 160 + Math.random() * 100;
+      b.apex.set(Math.cos(a) * d, SUMMIT_Y + 70 + Math.random() * 100, Math.sin(a) * d);
+      b.launch.copy(b.apex); b.launch.y -= 50 + Math.random() * 15;
+      const ci = Math.floor(Math.random() * FW_COLORS.length);
+      b.c = FW_COLORS[ci]; b.c2 = b.c;                                                                          // one colour per burst
+      b.act = true; b.phase = 0; b.t = 0;
+    }
+    function fireworksRun(dt, t) {
+      if (!state.won) {                                              // not at the top: nothing in the sky
+        if (fw && fw.on) { fw.on = false; fw.pts.visible = false; fw.clock = 0; fw.next = 1.5; fw.bursts.forEach((b) => { b.act = false; }); fw.col.fill(0); fw.pts.geometry.attributes.color.needsUpdate = true; }
+        return;
+      }
+      if (!fw) fireworksBuild();
+      fw.on = true; fw.pts.visible = true; fw.clock += dt;
+      if (fw.clock > 1.5) {
+        fw.next -= dt;
+        if (fw.next <= 0) { fireworksSpawn(); fw.next = fw.clock < 32 ? 0.55 + Math.random() * 1.0 : 2.2 + Math.random() * 3.0; }   // a little show first, then sparse
+      }
+      const pos = fw.pos, col = fw.col;
+      fw.bursts.forEach((b, bi) => {
+        if (!b.act) return;
+        const o = bi * FW_P * 3; b.t += dt; fw.dirty = true;
+        if (b.phase === 0) {                                          // the rocket climbs with a short trail
+          const RISE = 1.1, u = Math.min(1, b.t / RISE);
+          for (let k = 0; k < FW_P; k++) {
+            const i = o + k * 3;
+            if (k < 6) {
+              const uu = Math.max(0, u - k * 0.04), e = 1 - (1 - uu) * (1 - uu), f = (1 - k * 0.15) * 0.8;
+              pos[i] = b.launch.x + (b.apex.x - b.launch.x) * e; pos[i + 1] = b.launch.y + (b.apex.y - b.launch.y) * e; pos[i + 2] = b.launch.z + (b.apex.z - b.launch.z) * e;
+              col[i] = 1 * f; col[i + 1] = 0.88 * f; col[i + 2] = 0.7 * f;
+            } else { col[i] = col[i + 1] = col[i + 2] = 0; }
+          }
+          if (u >= 1) {                                               // burst: a soft shell of sparks
+            b.phase = 1; b.t = 0;
+            for (let k = 0; k < FW_P; k++) {
+              const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), sp = 17 * (0.85 + Math.random() * 0.3), i = k * 3;
+              b.v[i] = Math.sin(ph) * Math.cos(th) * sp; b.v[i + 1] = Math.cos(ph) * sp; b.v[i + 2] = Math.sin(ph) * Math.sin(th) * sp;
+              b.p[i] = b.apex.x; b.p[i + 1] = b.apex.y; b.p[i + 2] = b.apex.z;
+            }
+            Sfx.firework(0.9);
+          }
+        } else {
+          const LIFE = 2.8, drag = Math.exp(-1.3 * dt), a = Math.max(0, 1 - b.t / LIFE), al = a * a * 0.95;
+          for (let k = 0; k < FW_P; k++) {
+            const i = k * 3;
+            b.v[i] *= drag; b.v[i + 1] = b.v[i + 1] * drag - 3.2 * dt; b.v[i + 2] *= drag;
+            b.p[i] += b.v[i] * dt; b.p[i + 1] += b.v[i + 1] * dt; b.p[i + 2] += b.v[i + 2] * dt;
+            const cc = k % 2 ? b.c2 : b.c, w = 0, tw = al * (0.8 + 0.2 * Math.sin(b.t * 17 + k * 2.1));
+            pos[o + i] = b.p[i]; pos[o + i + 1] = b.p[i + 1]; pos[o + i + 2] = b.p[i + 2];
+            col[o + i] = (cc[0] + (1 - cc[0]) * w) * tw; col[o + i + 1] = (cc[1] + (1 - cc[1]) * w) * tw; col[o + i + 2] = (cc[2] + (1 - cc[2]) * w) * tw;
+          }
+          if (b.t >= LIFE) { b.act = false; col.fill(0, o, o + FW_P * 3); }
+        }
+      });
+      if (fw.dirty) { fw.pts.geometry.attributes.position.needsUpdate = true; fw.pts.geometry.attributes.color.needsUpdate = true; fw.dirty = fw.bursts.some((b) => b.act); if (!fw.dirty) { /* one last upload happened above */ } }
+    }
     const scaleAtDeck = (p) => THREE.MathUtils.clamp(7 * Math.sqrt(Math.hypot(p.x, p.y - SUMMIT_Y, p.z) / 440), 1, 7);
     const _eP = new THREE.Vector3(), _eQ = new THREE.Vector3();
     function endStart() {
@@ -3094,16 +3533,24 @@
       if (!END.heli) END.heli = buildHeli();
       if (!END.props) END.props = buildPicnic();
       if (!END.man) END.man = buildMan();
+      if (!END.birds) END.birds = [buildBird(true), buildBird(false)];
+      END.birdStart = [W(-13, -2.5, SUMMIT_Y + 5.5), W(-14, 2.5, SUMMIT_Y + 6.5)];
+      END.birdGround = [W(-1.3, -0.4, SUMMIT_Y + 0.15), W(-1.2, 0.4, SUMMIT_Y + 0.15)];
+      END.birdsOn = false; END.boxOn = false;
       END.props.position.copy(W(1.1, 0, SUMMIT_Y)); END.props.rotation.y = Math.atan2(-END.n.z, END.n.x);
       END.hy = faceAng(-END.peak.x, -END.peak.z);
       END.heli.g.visible = true; END.heli.g.position.copy(END.hStart);
       END.active = true; END.et = 0; END.tgtOn = true;
     }
     function endCleanup() {
+      sayIdx = -1; sayShow = false; sayEl.style.opacity = 0;
       END.dirty = false; END.active = false; END.free = false; END.tgtOn = false; END.armAt = -1; END.et = 0;
       if (END.heli) END.heli.g.visible = false;
       if (END.props) END.props.visible = false;
       if (END.man) END.man.g.visible = false;
+      if (END.birds) END.birds.forEach((b) => { b.g.visible = false; b.st = 0; b.t = 0; b.tw = undefined; });
+      if (END.boxOn) Sfx.boxStop();
+      END.birdsOn = false; END.boxOn = false;
       if (guy) {
         guy.root.position.copy(guy.homePos); guy.root.rotation.y = guy.homeRot; guy.root.scale.setScalar(7); guy.root.visible = true;
         guy.walking = false; guy.bob = false; guy.noteK = 1; guy.lit(false);
@@ -3165,6 +3612,20 @@
         M.body.rotation.z = Math.sin(t * 1.7) * 0.03 * sit;
       }
 
+      END.sayHead.set(E.man.g.position.x, E.man.g.position.y + 1.3, E.man.g.position.z);
+      saySet(et - (TW1 + 1.0));                                           // he starts talking a second after they sit
+      if (et >= TW1 && !E.boxOn) { E.boxOn = true; Sfx.boxStart(); }
+      if (E.boxOn) {                                                      // the boombox is a point in the scene: pan and fade with the camera's view of it
+        _spW.set(-0.72, 0.3, -1.2); E.props.localToWorld(_spW);
+        _spD.subVectors(_spW, camera.position); const sd = Math.max(0.5, _spD.length()); _spD.multiplyScalar(1 / sd);
+        _spR.setFromMatrixColumn(camera.matrixWorld, 0);
+        Sfx.boxSpatial(THREE.MathUtils.clamp(_spD.dot(_spR) * 0.9, -0.85, 0.85), 0.34 * THREE.MathUtils.clamp(4 / sd, 0.45, 1.1));
+      }
+      if (E.boxOn && E.props.userData.spk) { const pu = 1 + 0.06 * Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 108 / 60)), 4); E.props.userData.spk.forEach((m) => m.scale.set(pu, 1, pu)); }
+      if (!E.birdsOn && et >= TW1 + 1.0 + SAY_TOTAL - 1.5) {              // one round of his lines is over: the budgies arrive
+        E.birdsOn = true; E.birds[0].t = 0; E.birds[1].t = -0.6; E.birds.forEach((b) => { b.st = 0; });
+      }
+      if (E.birdsOn) birdsRun(dt, t);
       if (et >= TC1) {                                                    // the picnic is laid out; she sits down; the view is hers
         if (!E.free) document.body.classList.add('can-look');
         E.free = true; if (E.seatT < 0) E.seatT = 0;
@@ -3191,7 +3652,7 @@
 
     // ---- squirrels: five per run, each waiting on a bar at its own height. Come close and it runs across the
     //      bar (whichever hand it passes over lets go), then it is gone for good. ----
-    const SQ_N = 5, SQ_SPEED = 3.3;
+    const SQ_N = 7, SQ_SPEED = 3.3;
     const sqBody = new THREE.MeshLambertMaterial({ color: 0x9a5b34, emissive: 0x2a1408, flatShading: true });
     const sqTail = new THREE.MeshLambertMaterial({ color: 0xd08a52, emissive: 0x3a200c, flatShading: true });
     const sqDark = new THREE.MeshLambertMaterial({ color: 0x5c331c, emissive: 0x1a0c05, flatShading: true });
@@ -3250,8 +3711,8 @@
     }
     placeSquirrels();
     function knockHand(i) {
-      if (i === 0) { state.leftLatched = false; keys.KeyA = false; state.leftGrip = 0; state.leftExhausted = true; }
-      else { state.rightLatched = false; keys.KeyD = false; state.rightGrip = 0; state.rightExhausted = true; }
+      if (i === 0) { state.leftLatched = false; keys.KeyA = false; state.leftGrip = 0; state.leftExhausted = true; state.leftLock = 1.0; }
+      else { state.rightLatched = false; keys.KeyD = false; state.rightGrip = 0; state.rightExhausted = true; state.rightLock = 1.0; }
       Sfx.release(); Sfx.chirp(); buzz(30); camKick = Math.max(camKick, 0.08);
     }
     function updateSquirrels(dt, timeSec, active, f) {
@@ -3290,6 +3751,7 @@
       const live = started && !paused && !state.won;
       if (state.won) {
         state.walkT += dt;
+        state.bodyLeanAngle += (0 - state.bodyLeanAngle) * Math.min(1, dt * 4);       // settle upright, whatever the last climbing pose was
         const k = sstep(state.walkT, 0.2, 2.0);
         state.pos.lerpVectors(state.walkFrom, state.walkTo, k);
         state.pos.y += Math.sin(Math.PI * k) * 0.35;
@@ -3323,7 +3785,7 @@
       if (END.seatT >= 0) { let dy = END.seatYaw - faceInfo.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); byaw = faceInfo.yaw + dy * sstep(END.seatT, 0.2, 1.4); }
       bodyVisual.rotation.y = byaw;
       bodyVisual.rotation.z = state.bodyLeanAngle + Math.sin(timeSec * 1.7 + 3.14) * 0.03 * END.sitK;
-      bodyVisual.rotation.x = state.isResting ? 0.18 : 0.05;
+      bodyVisual.rotation.x = state.isResting ? 0.18 * (1 - 0.7 * END.sitK) : 0.05;
       headGroup.rotation.x = -0.28;
       headGroup.rotation.z = Math.sin(timeSec * 63) * 0.05 * strain + Math.sin(timeSec * 1.7) * 0.1 * END.sitK;
       headGroup.rotation.x += Math.sin(timeSec * 3.4 + 1) * 0.05 * END.sitK;
@@ -3359,6 +3821,9 @@
       updateTowerLights(timeSec);
       updateSquirrels(dt, timeSec, live, faceInfo);
       updateGuy(dt, timeSec);
+      cheerRun(dt, timeSec);
+      fireworksRun(dt, timeSec);
+      cloudTime.value = timeSec * 0.4;                      // the ripple runs at 40% speed
 
       // Which bar each free hand would take
       updateTargetGlow(0, -1, live && !state.leftLatched  && !state.leftExhausted  && state.leftGrip  > 0, faceInfo, dt, timeSec);
@@ -3449,6 +3914,7 @@
         _camLook.set(camera.position.x + Math.cos(state.lookYaw) * cpL * 10, camera.position.y + Math.sin(state.lookPitch) * 10, camera.position.z + Math.sin(state.lookYaw) * cpL * 10);
       }
       camera.lookAt(_camLook);
+      if (END.active) sayPlace(END.sayHead);
       cullForeground();
       updateVista(timeSec);
 
