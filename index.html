@@ -1,0 +1,2426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#3b4572" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Long Climb" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <title>Telecom Tower Climber — Blue Hour</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      touch-action: manipulation; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #3b4572;
+      color: #ece8f2;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #game-container { position: fixed; inset: 0; }
+
+    /* ---------- calm dusk UI ---------- */
+    .panel {
+      background: rgba(30, 36, 66, 0.46);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 18px;
+      color: #ece8f2;
+    }
+    .label { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #a9b2d6; font-weight: 500; }
+    .muted { color: #a9aec8; }
+
+    .hud-top {
+      position: absolute; top: calc(14px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); z-index: 10;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      pointer-events: none;
+    }
+    .alt-panel { padding: 10px 16px; display: flex; align-items: center; gap: 14px; }
+    .alt-value { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .alt-sub { font-size: 12px; color: #a9aec8; margin-left: 6px; }
+    .alt-track { width: 130px; height: 4px; background: rgba(255,255,255,.14); border-radius: 4px; overflow: hidden; }
+    #altitude-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #8fa9d1, #e6bba5); transition: width .12s linear; }
+
+    #rest-status-box { padding: 9px 16px; display: flex; align-items: center; gap: 12px; transition: background .5s, border-color .5s; }
+    #rest-dot { width: 9px; height: 9px; border-radius: 50%; background: #a9aec8; transition: background .5s; }
+    #rest-title { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+    #rest-subtitle { font-size: 11px; color: #a9aec8; }
+    #rest-status-box[data-state="rest"]    { background: rgba(120, 150, 128, .42); border-color: rgba(190, 220, 196, .35); }
+    #rest-status-box[data-state="rest"] #rest-dot    { background: #bfe0c6; animation: breathe 2.6s ease-in-out infinite; }
+    #rest-status-box[data-state="hang"]    { background: rgba(100, 140, 140, .38); border-color: rgba(170, 215, 210, .30); }
+    #rest-status-box[data-state="hang"] #rest-dot    { background: #9fd0c8; }
+    #rest-status-box[data-state="lockoff"] { background: rgba(170, 130, 100, .40); border-color: rgba(230, 190, 150, .32); }
+    #rest-status-box[data-state="lockoff"] #rest-dot { background: #e6bd92; animation: breathe 1.2s ease-in-out infinite; }
+    #rest-status-box[data-state="fall"]    { background: rgba(150, 100, 125, .40); border-color: rgba(225, 170, 190, .32); }
+    #rest-status-box[data-state="fall"] #rest-dot    { background: #e2a3b8; animation: breathe .8s ease-in-out infinite; }
+    @keyframes breathe { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.35); } }
+
+    .btn-soft {
+      pointer-events: auto; cursor: pointer; font: 500 11px 'Inter', sans-serif; letter-spacing: .14em; text-transform: uppercase;
+      color: #ece8f2; background: rgba(30, 36, 66, 0.46); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,.18); border-radius: 18px; padding: 11px 18px; transition: background .25s;
+    }
+    .btn-soft:hover { background: rgba(60, 70, 112, 0.62); }
+
+    .hud-bottom {
+      position: absolute; bottom: calc(12px + env(safe-area-inset-bottom)); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); z-index: 10;
+      display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+    }
+    .legend { padding: 6px 18px; font-size: 11.5px; color: #cfd2e6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; }
+    .legend b { font-weight: 600; }
+
+    /* ---------- grip rings (one per hand) ---------- */
+    .ring { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; z-index: 9; pointer-events: none;
+      opacity: 0; transition: opacity .35s; display: flex; align-items: center; justify-content: center; }
+    .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .ring-bg { fill: rgba(24, 30, 58, .38); stroke: rgba(255,255,255,.16); stroke-width: 4; }
+    .ring-fg { fill: none; stroke: #a5c9b4; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100.53; stroke-dashoffset: 0; transition: stroke .3s; }
+    .ring span { position: relative; font: 600 11px 'Inter', sans-serif; color: rgba(236,232,242,.8); }
+    .ring.low .ring-fg { stroke: #e0b48d; }
+    .ring.spent .ring-fg { stroke: #d58fa4; }
+    .ring.spent svg { animation: breathe .9s ease-in-out infinite; }
+
+    /* ---------- overlays ---------- */
+    .overlay { position: absolute; inset: 0; display: flex; justify-content: center; padding: 16px; overflow-y: auto; }
+    .overlay > .card { margin: auto; }
+    #start-overlay { z-index: 20; cursor: pointer; background: rgba(34, 40, 78, .52); backdrop-filter: blur(6px); }
+    #win-overlay { z-index: 30; background: rgba(34, 40, 78, .58); backdrop-filter: blur(6px); }
+    #pause-overlay { z-index: 25; background: rgba(34, 40, 78, .52); backdrop-filter: blur(6px); }
+    #win-overlay.hidden, #start-overlay.hidden, #pause-overlay.hidden { display: none; }
+    #vignette { position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(20,16,44,0) 40%, rgba(22,14,42,.78) 100%); }
+    .card {
+      max-width: 430px; width: 100%; text-align: center; padding: 34px 32px 30px;
+      background: rgba(244, 238, 240, .93); color: #2b3150; border-radius: 26px; box-shadow: 0 24px 60px rgba(14, 18, 44, .45);
+    }
+    .eyebrow { font-size: 10px; letter-spacing: .26em; text-transform: uppercase; color: #8a7a93; margin-bottom: 10px; }
+    .card h1, .card h2 { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; font-size: 38px; line-height: 1.05; margin: 0 0 12px; }
+    .card p { font-size: 14px; line-height: 1.65; color: #596080; margin: 0 0 20px; }
+    .howto { text-align: left; font-size: 12.5px; background: rgba(43, 49, 80, .06); border-radius: 16px; padding: 14px 16px; margin-bottom: 22px; }
+    .howto div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+    .howto span:first-child { font-weight: 600; color: #3b4268; white-space: nowrap; }
+    .howto span:last-child { color: #6b7294; text-align: right; }
+    .btn-main {
+      width: 100%; cursor: pointer; border: none; border-radius: 16px; padding: 14px 20px;
+      font: 500 14px 'Inter', sans-serif; letter-spacing: .06em; color: #fff; background: #6f8fa0; transition: background .25s;
+    }
+    .btn-main:hover { background: #5f8092; }
+    #rotate-overlay { position: absolute; inset: 0; z-index: 40; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      text-align: center; padding: 24px; background: #2e3766; color: #ece8f2; }
+    #rotate-overlay .phone { width: 34px; height: 60px; border: 3px solid #cfd6f0; border-radius: 9px; animation: tilt 2.4s ease-in-out infinite; }
+    #rotate-overlay p { margin: 0; font: 600 26px 'Cormorant Garamond', Georgia, serif; }
+    #rotate-overlay span { font-size: 12.5px; color: #a9b2d6; }
+    @keyframes tilt { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+    @media (orientation: landscape) { body.touch #rotate-overlay { display: flex; } }
+
+    /* ---------- touch layout ---------- */
+    .desk-only { }
+    .touch-only { display: none; }
+    body.touch .touch-only { display: revert; }
+    body.touch .desk-only { display: none !important; }
+    .hud-btns { display: flex; gap: 8px; }
+    #pause-btn { display: none; }
+    body.touch #pause-btn { display: block; }
+    #legend { transition: opacity 1.2s; }
+    #legend.fade { opacity: 0; }
+    .hand-chip { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); width: 62px; height: 62px; border-radius: 50%; z-index: 7;
+      pointer-events: none; display: none; align-items: center; justify-content: center; flex-direction: column;
+      font: 600 12px 'Inter', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: rgba(236,232,242,.72);
+      background: rgba(30,36,66,.34); border: 1.5px solid rgba(255,255,255,.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: background .2s, border-color .2s, color .2s, transform .2s; }
+    body.touch .hand-chip { display: flex; }
+    #hand-left { left: calc(18px + env(safe-area-inset-left)); }
+    #hand-right { right: calc(18px + env(safe-area-inset-right)); }
+    .hand-chip.on { background: rgba(159,197,174,.58); border-color: rgba(205,238,218,.8); color: #10281d; transform: scale(1.08); }
+    .hand-chip.reach { border-style: dashed; border-color: rgba(230,189,146,.85); color: #f0d6b8; }
+    .hand-chip.spent { background: rgba(213,143,164,.5); border-color: rgba(240,180,198,.8); color: #3a1424; }
+    body.touch .legend { max-width: calc(100% - 190px); }
+
+    @media (max-width: 720px) {
+      .hud-top { gap: 8px; }
+      .alt-panel { padding: 7px 12px; gap: 10px; }
+      .alt-value { font-size: 20px; }
+      .alt-sub { font-size: 11px; }
+      .alt-track { width: 64px; }
+      #rest-status-box { padding: 7px 12px; }
+      #rest-subtitle { display: none; }
+      .btn-soft { padding: 9px 13px; font-size: 10.5px; }
+      .legend { font-size: 10.5px; padding: 5px 12px; gap: 3px 14px; }
+      .card { padding: 24px 20px 22px; border-radius: 22px; }
+      .card h1, .card h2 { font-size: 30px; }
+      .card p { font-size: 13px; margin-bottom: 14px; }
+      .howto { font-size: 11.5px; padding: 10px 12px; margin-bottom: 16px; }
+      .stat .v { font-size: 26px; }
+    }
+    .btn-ghost { width: 100%; cursor: pointer; border-radius: 16px; padding: 12px 20px; margin-top: 10px;
+      font: 500 13px 'Inter', sans-serif; letter-spacing: .06em; color: #3b4268; background: transparent;
+      border: 1px solid rgba(59, 66, 104, .28); transition: background .25s; }
+    .btn-ghost:hover { background: rgba(59, 66, 104, .08); }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 16px; }
+    .stat { background: rgba(43, 49, 80, .06); border-radius: 16px; padding: 12px 8px 11px; }
+    .stat .k { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #8a7a93; }
+    .stat .v { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 32px; font-weight: 600; line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .stat .p { font-size: 11.5px; color: #6b7294; margin-top: 2px; }
+    .verdict { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 21px; color: #3b4268; margin: 0 0 20px; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="vignette"></div>
+
+    <!-- Grip rings that follow each hand -->
+    <div id="ring-left" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>A</span></div>
+    <div id="hand-left" class="hand-chip">Left</div>
+    <div id="hand-right" class="hand-chip">Right</div>
+    <div id="ring-right" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>D</span></div>
+
+    <!-- Top HUD -->
+    <div class="hud-top">
+      <div class="panel alt-panel">
+        <div>
+          <div class="label">Altitude</div>
+          <div><span id="altitude-text" class="alt-value">0.0m</span><span class="alt-sub">/ <span id="summit-height-text">54.0m</span></span></div>
+        </div>
+        <div class="alt-track"><div id="altitude-bar"></div></div>
+      </div>
+
+      <div id="rest-status-box" class="panel" data-state="fall">
+        <span id="rest-dot"></span>
+        <div>
+          <div id="rest-title">Feet Airborne</div>
+          <div id="rest-subtitle">Stand on a platform &amp; hold A + D to rest</div>
+        </div>
+      </div>
+
+      <div class="hud-btns">
+        <button id="pause-btn" class="btn-soft">Pause</button>
+        <button id="reset-btn" class="btn-soft">Reset</button>
+      </div>
+    </div>
+
+    <!-- Bottom HUD -->
+    <div class="hud-bottom">
+      <div id="legend" class="panel legend">
+        <span class="desk-only"><b>Hold A / D</b> grab with left / right hand</span>
+        <span class="desk-only"><b>Mouse</b> move slowly within arm's reach</span>
+        <span class="desk-only"><b>Let go mid-swing</b> to hop, then grab again</span>
+        <span class="desk-only"><b>Esc</b> pause</span>
+        <span class="touch-only"><b>Tap</b> left / right to grab</span>
+        <span class="touch-only"><b>Drag</b> to move</span>
+        <span class="touch-only"><b>Flick</b> to let go and hop</span>
+      </div>
+    </div>
+
+    <!-- Start overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="card">
+        <div class="eyebrow">Before sunrise</div>
+        <h1>The Long Climb</h1>
+        <p class="desk-only">Blue hour. A quiet tower. Hold <strong>A</strong> and <strong>D</strong> to grip with each hand, and let the mouse draw your body upward — only as far as your arms allow.</p>
+        <p class="touch-only">Blue hour. A quiet tower. Tap the <strong>left</strong> or <strong>right</strong> side of the screen to grip with that hand, and drag to draw your body upward — only as far as your arms allow.</p>
+        <div class="howto desk-only">
+          <div><span>Hold A / D</span><span>left / right hand grabs a nearby bar</span></div>
+          <div><span>Mouse</span><span>pull up, down and sideways (slowly)</span></div>
+          <div><span>Hang, flick, release</span><span>swing on your arms, let go to hop</span></div>
+          <div><span>Hang below your hands</span><span>grip stamina recovers</span></div>
+          <div><span>Body above your hands</span><span>grip drains; a spent hand lets go</span></div>
+          <div><span>Hands not gripping</span><span>grip stamina recharges</span></div>
+          <div><span>Esc</span><span>pause (sound on / off there)</span></div>
+        </div>
+        <div class="howto touch-only">
+          <div><span>Tap left / right</span><span>grab, or let go, with that hand</span></div>
+          <div><span>Drag</span><span>pull your body up, down, sideways</span></div>
+          <div><span>Flick</span><span>let go and hop; flick on a deck to jump</span></div>
+          <div><span>Hang below your hands</span><span>grip stamina recovers</span></div>
+          <div><span>Body above your hands</span><span>grip drains; a spent hand lets go</span></div>
+          <div><span>Pause</span><span>button at the top of the screen</span></div>
+        </div>
+        <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
+      </div>
+    </div>
+
+    <!-- Portrait only on phones -->
+    <div id="rotate-overlay"><div class="phone"></div><p>Turn your phone upright</p><span>The climb is played in portrait.</span></div>
+
+    <!-- Pause overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="card">
+        <div class="eyebrow">Paused</div>
+        <h2>Take a breath</h2>
+        <p><span class="desk-only">The tower will wait. Click to take hold of the mouse again.</span><span class="touch-only">The tower will wait. Tap Resume when you are ready.</span></p>
+        <button id="resume-btn" class="btn-main">Resume</button>
+        <button id="restart-btn" class="btn-ghost">Start over</button>
+        <button id="sound-btn" class="btn-ghost">Sound: on</button>
+      </div>
+    </div>
+
+    <!-- Summit banner -->
+    <div id="win-overlay" class="overlay hidden">
+      <div class="card">
+        <div class="eyebrow">Summit</div>
+        <h2>The light is yours</h2>
+        <p id="win-time-text">You reached the top of the tower.</p>
+        <div class="stats">
+          <div class="stat"><div class="k">Moves</div><div class="v" id="win-moves">0</div><div class="p" id="win-moves-par"></div></div>
+          <div class="stat"><div class="k">Time</div><div class="v" id="win-time">0:00</div><div class="p" id="win-time-par"></div></div>
+        </div>
+        <div class="verdict" id="win-verdict"></div>
+        <button id="play-again-btn" class="btn-main">Climb again</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // A copy of three.module.js next to this file is used if present (works offline, never goes stale);
+    // otherwise it comes from the CDN.
+    const THREE = await import('./three.module.js').catch(() => import('https://unpkg.com/three@0.160.0/build/three.module.js'));
+
+    // ---- device mode ----
+    const _qs = new URLSearchParams(window.location.search);
+    const IS_TOUCH = _qs.has('touch') ? _qs.get('touch') !== '0' : window.matchMedia('(pointer: coarse)').matches;   // ?touch=1 to test on a desktop
+    const LOW = IS_TOUCH || Math.min(window.innerWidth, window.innerHeight) < 600;                                   // lighter rendering
+    document.body.classList.toggle('touch', IS_TOUCH);
+    function buzz(ms) { if (IS_TOUCH && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
+    let contextLost = false;
+
+    // =========================================================================
+    // 0. PALETTE  (muted blue-hour: dusty rose horizon, lavender haze, deep indigo)
+    // =========================================================================
+    const PAL = {
+      fog:        0x7b8db8,
+      hemiSky:    0x7f93c8,
+      hemiGround: 0x38405f,
+      sun:        0x9db2e8,
+      rust:       0xa85f52,
+      cream:      0xe8ddd0,
+      steel:      0x4b4e6e,
+      woodTrim:   0x5b4a42,
+      skin:       0xe3b79a,
+      lightRed:   0xff5a4a,
+      hair:       0x432826,
+      tee:        0x2b2a33,
+      cargo:      0x5e6c47,
+      cargoDark:  0x4c5a3a,
+      shoe:       0xe6e0d6
+    };
+
+    // =========================================================================
+    // 1. SCENE, RENDERER & LIGHTING
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, LOW ? 1.75 : 1.5);   // lowered automatically if the frame rate drops
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = !LOW;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; pauseGame(); });
+    canvas.addEventListener('webglcontextrestored', () => { contextLost = false; });
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(PAL.fog);
+    scene.fog = new THREE.FogExp2(PAL.fog, 0.0036);
+
+    const FOV = 72;
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const camera = new THREE.PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.1, 1900);
+
+    const hemiLight = new THREE.HemisphereLight(PAL.hemiSky, PAL.hemiGround, 1.0);
+    scene.add(hemiLight);
+
+    // Low warm key light, like the first sun touching the tower
+    const dirLight = new THREE.DirectionalLight(PAL.sun, 0.2);
+    dirLight.castShadow = !LOW;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 140;
+    dirLight.shadow.camera.left = -34;
+    dirLight.shadow.camera.right = 34;
+    dirLight.shadow.camera.top = 40;
+    dirLight.shadow.camera.bottom = -40;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.radius = 4;
+    scene.add(dirLight);
+    scene.add(dirLight.target);
+
+    // ---- helpers -----------------------------------------------------------
+    function mulberry32(a) {
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    const rand = mulberry32(20261130);
+
+    function makeGlowTexture() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0.0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.18, 'rgba(255,255,255,0.65)');
+      grd.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+      grd.addColorStop(1.0, 'rgba(255,255,255,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+    const glowTex = makeGlowTexture();
+
+    // =========================================================================
+    // ORNAMENTAL PROCEDURAL TEXTURES  (woven plaits, tessellations, scale patterns)
+    // =========================================================================
+    const MAX_ANISO = Math.min(LOW ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
+
+    function canvasTex(c, { repeat = true } = {}) {
+      const t = new THREE.CanvasTexture(c);
+      if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = MAX_ANISO;
+      return t;
+    }
+    function newCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      return [c, c.getContext('2d')];
+    }
+    const hex = (v) => '#' + new THREE.Color(v).getHexString();
+
+    // Twisted two-strand plait that wraps around a bar (greyscale; tinted by the material colour)
+    function makeBraidTexture() {
+      const W = 64, H = 128;
+      const [c, g] = newCanvas(W, H);
+      g.fillStyle = '#dedede'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#e8e8e8';
+      [[W / 2, 0], [W / 2, H / 2], [0, H / 4], [W, H / 4], [0, 3 * H / 4], [W, 3 * H / 4]].forEach(([x, y]) => {
+        g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+      });
+      const strand = (dir, clip) => {
+        g.save();
+        if (clip) { g.beginPath(); g.rect(...clip); g.clip(); }
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        for (const ox of [-W, 0, W]) {
+          g.beginPath();
+          for (let k = -2; k <= 4; k++) {
+            const x = ((k & 1) === 0 ? 0 : W);
+            const px = ox + (dir === 1 ? x : W - x);
+            const py = k * H / 2;
+            if (k === -2) g.moveTo(px, py); else g.lineTo(px, py);
+          }
+          g.strokeStyle = '#cbcbcb'; g.lineWidth = 17; g.stroke();
+          g.strokeStyle = '#f3f3f3'; g.lineWidth = 11; g.stroke();
+        }
+        g.restore();
+      };
+      strand(1); strand(-1);
+      strand(1, [W / 2 - 16, 3 * H / 4 - 16, 32, 32]);   // alternate over / under at the second crossing
+      return canvasTex(c);
+    }
+
+    // Diagonal over-under weave (Celtic plait lattice)
+    function makeWeaveTexture(base, band, outline) {
+      const T = 128, S = 32;
+      const [c, g] = newCanvas(T, T);
+      g.fillStyle = base; g.fillRect(0, 0, T, T);
+      g.lineCap = 'butt';
+      const line = (kind, v, clip) => {
+        g.save();
+        if (clip) { g.beginPath(); g.rect(...clip); g.clip(); }
+        g.beginPath();
+        if (kind > 0) { g.moveTo(-T, -T + v); g.lineTo(2 * T, 2 * T + v); }
+        else          { g.moveTo(-T, v + T);  g.lineTo(2 * T, v - 2 * T); }
+        g.strokeStyle = outline; g.lineWidth = 23; g.stroke();
+        g.strokeStyle = band;    g.lineWidth = 16; g.stroke();
+        g.restore();
+      };
+      for (let m = -4; m <= 4; m++) line(+1, 2 * S * m);
+      for (let n = -2; n <= 6; n++) line(-1, 2 * S * n);
+      for (let m = -4; m <= 4; m++) for (let n = -2; n <= 6; n++) {
+        if (((n + m) & 1) === 0) {
+          const x = S * (n - m), y = S * (n + m);
+          line(+1, 2 * S * m, [x - 13, y - 13, 26, 26]);
+        }
+      }
+      g.fillStyle = outline;
+      for (let q = -2; q <= 6; q++) for (let p = -6; p <= 6; p++) {
+        if (((p + q) & 1) === 1) { g.beginPath(); g.arc(S * p, S * q, 2.6, 0, Math.PI * 2); g.fill(); }
+      }
+      return canvasTex(c);
+    }
+
+    // Triangular tessellation with inset triangles (greyscale, multiplies vertex colours)
+    function makeTriTexture() {
+      const T = 128, Wc = 64, Hc = 64;
+      const [c, g] = newCanvas(T, T);
+      const rnd = mulberry32(77);
+      const tones = Array.from({ length: 8 }, () => 0.9 + rnd() * 0.1);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, T, T);
+      g.lineJoin = 'round';
+      const tri = (pts, tone) => {
+        const v = Math.round(255 * tone);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.beginPath(); g.moveTo(...pts[0]); g.lineTo(...pts[1]); g.lineTo(...pts[2]); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(30,30,60,0.11)'; g.lineWidth = 1.6; g.stroke();
+        const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+        g.beginPath();
+        pts.forEach(([x, y], i) => { const px = cx + (x - cx) * 0.55, py = cy + (y - cy) * 0.55; i ? g.lineTo(px, py) : g.moveTo(px, py); });
+        g.closePath(); g.strokeStyle = 'rgba(30,30,60,0.06)'; g.lineWidth = 1; g.stroke();
+      };
+      for (let k = -2; k <= 3; k++) for (let i = -2; i <= 3; i++) {
+        const xa = (i + 0.5 * (k & 1)) * Wc, ya = k * Hc;
+        const base = ((k & 1) * 2 + (i & 1)) * 2;
+        tri([[xa, ya], [xa + Wc, ya], [xa + Wc / 2, ya + Hc]], tones[base]);
+        tri([[xa + Wc / 2, ya + Hc], [xa + 1.5 * Wc, ya + Hc], [xa + Wc, ya]], tones[base + 1]);
+      }
+      return canvasTex(c);
+    }
+
+    // Seigaiha overlapping-scale tessellation (greyscale; used for foliage)
+    function makeScaleTexture(bg = '#e4e4e4', c0 = '#e6e6e6', c1 = '#f6f6f6', edge = 'rgba(40,40,40,0.2)') {
+      const R = 40, W = 4 * R, H = 2 * R;
+      const [c, g] = newCanvas(W, H);
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      for (let j = -3; j <= 7; j++) {
+        const y = j * R / 2;
+        for (let x = -2 * R + (j & 1) * R; x <= W + 2 * R; x += 2 * R) {
+          [[1, c0], [0.75, c1], [0.5, c0], [0.25, c1]].forEach(([k, col]) => {
+            g.fillStyle = col; g.beginPath(); g.arc(x, y, R * k, 0, Math.PI * 2); g.fill();
+          });
+          g.strokeStyle = edge; g.lineWidth = 1.6;
+          g.beginPath(); g.arc(x, y, R - 0.8, 0, Math.PI * 2); g.stroke();
+        }
+      }
+      return canvasTex(c);
+    }
+
+    // Scalloped cloud bank built from rows of overlapping scales
+    function makeCloudTexture(seed) {
+      const rnd = mulberry32(seed);
+      const W = 512, H = 128, R = 15;
+      const [c, g] = newCanvas(W, H);
+      const top = new THREE.Color(0xdfe6f6), bot = new THREE.Color(0x6e7cab);
+      const rows = 7, rowH = R * 0.6, tmp = new THREE.Color();
+      for (let j = rows - 1; j >= 0; j--) {
+        const t = j / (rows - 1);
+        const half = W * 0.46 * (1 - Math.pow(t, 1.5) * 0.8) * (0.82 + rnd() * 0.25);
+        const y = H - R - 6 - j * rowH;
+        tmp.copy(bot).lerp(top, t);
+        const mid = '#' + tmp.getHexString();
+        const light = '#' + tmp.clone().lerp(new THREE.Color(0xffffff), 0.35).getHexString();
+        for (let x = W / 2 - half + (j % 2) * R; x <= W / 2 + half; x += 2 * R) {
+          [[1, mid], [0.62, light], [0.3, mid]].forEach(([k, col]) => {
+            g.fillStyle = col; g.beginPath(); g.arc(x, y, R * k, 0, Math.PI * 2); g.fill();
+          });
+          g.strokeStyle = 'rgba(255,240,232,0.45)'; g.lineWidth = 1.2;
+          g.beginPath(); g.arc(x, y, R - 0.6, 0, Math.PI * 2); g.stroke();
+        }
+      }
+      return canvasTex(c, { repeat: false });
+    }
+
+    // Ornamental sun: soft glow, concentric rings, dotted ring and rays
+    function makeSunTexture() {
+      const S = 512, h = S / 2;
+      const [c, g] = newCanvas(S, S);
+      const grd = g.createRadialGradient(h, h, 0, h, h, h);
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.12, 'rgba(255,255,255,0.8)');
+      grd.addColorStop(0.45, 'rgba(255,255,255,0.18)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, S, S);
+      g.strokeStyle = 'rgba(255,255,255,0.55)';
+      [[0.10, 2.2], [0.17, 1.6], [0.25, 1.2]].forEach(([r, w]) => { g.lineWidth = w; g.beginPath(); g.arc(h, h, r * S, 0, Math.PI * 2); g.stroke(); });
+      g.fillStyle = 'rgba(255,255,255,0.6)';
+      for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; g.beginPath(); g.arc(h + Math.cos(a) * 0.31 * S, h + Math.sin(a) * 0.31 * S, 2.2, 0, Math.PI * 2); g.fill(); }
+      g.lineCap = 'round';
+      for (let i = 0; i < 36; i++) {
+        const a = i / 36 * Math.PI * 2, r0 = 0.35 * S, r1 = (i % 2 ? 0.40 : 0.45) * S;
+        g.lineWidth = i % 2 ? 1.2 : 2; g.strokeStyle = 'rgba(255,255,255,0.45)';
+        g.beginPath(); g.moveTo(h + Math.cos(a) * r0, h + Math.sin(a) * r0); g.lineTo(h + Math.cos(a) * r1, h + Math.sin(a) * r1); g.stroke();
+      }
+      g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,0.35)';
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.beginPath(); g.arc(h + Math.cos(a) * 0.47 * S, h + Math.sin(a) * 0.47 * S, 0.03 * S, 0, Math.PI * 2); g.stroke(); }
+      return canvasTex(c, { repeat: false });
+    }
+
+    // Two-strand interlaced knot ring for the pad around the tower base (decal radius 5.4 m)
+    function makeKnotRingTexture() {
+      const S = 1024, cx = S / 2, k = S / 2 / 5.4;
+      const [c, g] = newCanvas(S, S);
+      const r0 = 4.4 * k, A = 0.42 * k, n = 8;
+      const pt = (th, sgn) => { const r = r0 + sgn * A * Math.sin(n * th); return [cx + r * Math.cos(th), cx + r * Math.sin(th)]; };
+      g.lineJoin = 'round'; g.lineCap = 'butt';
+      const strand = (sgn, a0, a1) => {
+        g.beginPath();
+        const steps = Math.max(8, Math.round((a1 - a0) * 180));
+        for (let i = 0; i <= steps; i++) { const [x, y] = pt(a0 + (a1 - a0) * i / steps, sgn); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+        g.strokeStyle = 'rgba(52,46,74,0.92)'; g.lineWidth = 0.36 * k; g.stroke();
+        g.strokeStyle = '#d9cdb4';            g.lineWidth = 0.25 * k; g.stroke();
+      };
+      g.strokeStyle = 'rgba(217,205,180,0.8)'; g.lineWidth = 0.05 * k;
+      [r0 - A - 0.5 * k, r0 + A + 0.5 * k].forEach((r) => { g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke(); });
+      g.fillStyle = 'rgba(217,205,180,0.85)';
+      for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; g.beginPath(); g.arc(cx + Math.cos(a) * (r0 + A + 0.72 * k), cx + Math.sin(a) * (r0 + A + 0.72 * k), 0.035 * k, 0, Math.PI * 2); g.fill(); }
+      strand(+1, 0, Math.PI * 2);
+      strand(-1, 0, Math.PI * 2);
+      for (let q = 0; q < 2 * n; q += 2) strand(+1, q * Math.PI / n - 0.11, q * Math.PI / n + 0.11);
+      return canvasTex(c, { repeat: false });
+    }
+
+    const braidTex = makeBraidTexture();
+    const woodWeaveTex = makeWeaveTexture(hex(0xa88b62), hex(0xbb9d73), hex(0x967a53));
+    woodWeaveTex.repeat.set(0.45, 0.45);
+    const stoneWeaveTex = makeWeaveTexture(hex(0x7f7a98), hex(0x908ba8), hex(0x706b8a));
+    stoneWeaveTex.repeat.set(0.3, 0.3);
+    const triTex = makeTriTexture();
+    triTex.repeat.set(56, 56);
+    const scaleTex = makeScaleTexture();
+    scaleTex.repeat.set(4, 3);
+    const sunTex = makeSunTexture();
+    const knotTex = makeKnotRingTexture();
+
+    // ---- sky dome (shader gradient), stars and a low sun glow -----
+    // Blue hour -> sunrise. A shader blends two palettes by climb progress; the warm gold only
+    // gathers around the sun's side of the sky, so the rest stays blue.
+    const SKY_R = 1500;
+    const C = (h) => ({ value: new THREE.Color(h) });
+    const skyUniforms = {
+      uP: { value: 0 }, uGlow: { value: 0 },
+      uSun: { value: new THREE.Vector3(-0.75, -0.07, -0.65).normalize() },
+      a0: C(0x7487b8), a1: C(0x7d93c6), a2: C(0x5b73b3), a3: C(0x3f5a9c), a4: C(0x24397a),   // blue hour
+      b0: C(0xf0c690), b1: C(0xe2bc9c), b2: C(0xa9a6cf), b3: C(0x6f90d0), b4: C(0x3a66b4)    // sunrise
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(SKY_R, 32, 24),
+      new THREE.ShaderMaterial({
+        uniforms: skyUniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform float uP; uniform float uGlow; uniform vec3 uSun;
+          uniform vec3 a0, a1, a2, a3, a4, b0, b1, b2, b3, b4;
+          varying vec3 vDir;
+          vec3 grad(float y, vec3 h0, vec3 h1, vec3 h2, vec3 h3, vec3 h4) {
+            vec3 c = mix(h0, h1, smoothstep(0.0, 0.10, y));
+            c = mix(c, h2, smoothstep(0.10, 0.28, y));
+            c = mix(c, h3, smoothstep(0.28, 0.55, y));
+            c = mix(c, h4, smoothstep(0.55, 1.0, y));
+            return c;
+          }
+          void main() {
+            vec3 d = normalize(vDir);
+            vec3 sunN = normalize(uSun);
+            vec3 sf = normalize(vec3(sunN.x, 0.0, sunN.z));
+            vec3 df = normalize(vec3(d.x, 0.0, d.z) + vec3(1e-4));
+            float az = pow(max(dot(df, sf), 0.0), 2.0);
+            float w = uP * mix(0.3, 1.0, az);
+            vec3 col = mix(grad(d.y, a0, a1, a2, a3, a4), grad(d.y, b0, b1, b2, b3, b4), w);
+            float ang = acos(clamp(dot(d, sunN), -1.0, 1.0));
+            col += vec3(1.0, 0.72, 0.42) * exp(-ang * ang / 0.08) * uGlow * 0.55;
+            gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`
+      })
+    );
+    skyDome.renderOrder = -3;
+    scene.add(skyDome);
+
+    function makeStars(N, size) {
+      const geo = new THREE.BufferGeometry();
+      const arr = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) {
+        const az = rand() * Math.PI * 2;
+        const el = THREE.MathUtils.degToRad(16 + Math.pow(rand(), 0.7) * 72);
+        const r = SKY_R * 0.96;
+        arr[i * 3] = Math.cos(el) * Math.cos(az) * r;
+        arr[i * 3 + 1] = Math.sin(el) * r;
+        arr[i * 3 + 2] = Math.cos(el) * Math.sin(az) * r;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+        color: 0xeaefff, size, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false, depthWrite: false
+      }));
+      pts.renderOrder = -2;
+      return pts;
+    }
+    const starsA = makeStars(300, 1.7);
+    const starsB = makeStars(80, 3.0);
+    const stars = new THREE.Group();
+    stars.add(starsA, starsB);
+    scene.add(stars);
+
+    const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sunTex, color: 0xffdcb0, transparent: true, opacity: 0.75,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    }));
+    sunGlow.scale.set(560, 560, 1);
+    sunGlow.renderOrder = -1;
+    scene.add(sunGlow);
+    const SUN_DIR = new THREE.Vector3(-0.75, 0.20, -0.65).normalize();
+    const SUN_FLAT = new THREE.Vector3(SUN_DIR.x, 0, SUN_DIR.z).normalize();
+    const sunDirNow = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
+    const SUN_AZ = Math.atan2(SUN_DIR.z, SUN_DIR.x);   // the ridge dips here so the sun rises through a pass
+
+    // =========================================================================
+    // 2. WORLD
+    // =========================================================================
+    const platforms = [];
+    const grabBars = [];
+
+    const TOWER_HALF_WIDTH = 2.2;
+    const TIER_HEIGHT = 3.0;
+    const NUM_TIERS = 18;
+    const SUMMIT_Y = NUM_TIERS * TIER_HEIGHT;
+    document.getElementById('summit-height-text').textContent = `${SUMMIT_Y.toFixed(1)}m`;
+
+    const mat = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+    // Bars get the braided pattern; plain versions are for mast, rings and collars
+    const matRust = mat(PAL.rust, { map: braidTex });
+    const matCream = mat(PAL.cream, { map: braidTex });
+    const matSteel = mat(PAL.steel, { map: braidTex });
+    const matRustPlain = mat(PAL.rust);
+    const matCreamPlain = mat(PAL.cream);
+    const matSteelPlain = mat(PAL.steel);
+    const matWood = mat(0xffffff, { map: woodWeaveTex });
+    const matWoodTrim = mat(PAL.woodTrim);
+    const matConcrete = mat(0xffffff, { map: stoneWeaveTex });
+
+    // Distance-field fade: bars away from the face you're climbing blend toward the haze colour,
+    // so the climbable side reads clearly against the sky.
+    const depthFade = {
+      uFaceNormal: { value: new THREE.Vector3(0, 0, 1) },
+      uFadeColor: { value: new THREE.Color(PAL.fog) },
+      uFadeAmount: { value: 0.58 }
+    };
+    function applyDepthFade(material) {
+      material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, depthFade);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uFaceNormal;\nuniform vec3 uFadeColor;\nuniform float uFadeAmount;')
+          .replace('#include <opaque_fragment>', `
+            float fadeD = clamp((${TOWER_HALF_WIDTH.toFixed(2)} - dot(vWPos, uFaceNormal)) / ${(TOWER_HALF_WIDTH * 2).toFixed(2)}, 0.0, 1.0);
+            outgoingLight = mix(outgoingLight, uFadeColor, fadeD * uFadeAmount);
+            #include <opaque_fragment>`);
+      };
+      material.customProgramCacheKey = () => 'depthFade';
+    }
+    [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim].forEach(applyDepthFade);
+
+    // Softly rounded slab: rounded rectangle in plan, gently bevelled edges
+    function roundedBoxGeo(w, h, d, r = 0.1) {
+      const bevel = Math.min(0.05, h * 0.3);
+      const iw = w - bevel * 2, id = d - bevel * 2, ih = h - bevel * 2;
+      const rr = Math.min(r, iw / 2 - 0.001, id / 2 - 0.001);
+      const s = new THREE.Shape();
+      const x = -iw / 2, y = -id / 2;
+      s.moveTo(x + rr, y);
+      s.lineTo(x + iw - rr, y);   s.quadraticCurveTo(x + iw, y, x + iw, y + rr);
+      s.lineTo(x + iw, y + id - rr); s.quadraticCurveTo(x + iw, y + id, x + iw - rr, y + id);
+      s.lineTo(x + rr, y + id);   s.quadraticCurveTo(x, y + id, x, y + id - rr);
+      s.lineTo(x, y + rr);        s.quadraticCurveTo(x, y, x + rr, y);
+      const g = new THREE.ExtrudeGeometry(s, {
+        depth: ih, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6
+      });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, -h / 2 + bevel, 0);
+      return g;
+    }
+
+    function addMesh(geo, material, x, y, z, { shadow = true, receive = true } = {}) {
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(x, y, z);
+      m.castShadow = shadow;
+      m.receiveShadow = receive;
+      scene.add(m);
+      return m;
+    }
+
+    function addPlatform(x, y, z, w, h, d, material = matWood, radius = 0.12) {
+      const mesh = addMesh(roundedBoxGeo(w, h, d, radius), material, x, y - h / 2, z);
+      platforms.push({
+        minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2,
+        topY: y, bottomY: y - h, mesh
+      });
+      return mesh;
+    }
+
+    // Round steel bars. Geometry is baked into world space and merged per material
+    // (about 290 bars -> a handful of draw calls); the bars stay as plain data for grabbing.
+    const barBatches = new Map();
+    const _barUp = new THREE.Vector3(0, 1, 0);
+    const _barM = new THREE.Matrix4();
+    const _barQ = new THREE.Quaternion();
+    const _barS = new THREE.Vector3(1, 1, 1);
+
+    function addGrabSegment(x1, y1, z1, x2, y2, z2, thickness, material) {
+      const p1 = new THREE.Vector3(x1, y1, z1);
+      const p2 = new THREE.Vector3(x2, y2, z2);
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+
+      const geo = new THREE.CylinderGeometry(thickness * 0.5, thickness * 0.5, len, 10, 1);
+      {
+        const uv = geo.attributes.uv, tileLen = Math.PI * thickness * 2;   // keep the braid's proportions
+        for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * len / tileLen);
+      }
+      _barQ.setFromUnitVectors(_barUp, dir.normalize());
+      geo.applyMatrix4(_barM.compose(mid, _barQ, _barS));
+      if (!barBatches.has(material)) barBatches.set(material, []);
+      barBatches.get(material).push(geo);
+
+      grabBars.push({ p1, p2 });
+    }
+
+    function mergeGeometries(list) {
+      let vc = 0, ic = 0;
+      for (const g of list) { vc += g.attributes.position.count; ic += g.index.count; }
+      const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), uv = new Float32Array(vc * 2);
+      const idx = new Uint32Array(ic);
+      let vo = 0, io = 0;
+      for (const g of list) {
+        const n = g.attributes.position.count, gi = g.index.array;
+        pos.set(g.attributes.position.array, vo * 3);
+        nor.set(g.attributes.normal.array, vo * 3);
+        uv.set(g.attributes.uv.array, vo * 2);
+        for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
+        vo += n; io += gi.length;
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      out.setIndex(new THREE.BufferAttribute(idx, 1));
+      out.computeBoundingSphere();
+      return out;
+    }
+
+    function flushBarBatches() {
+      for (const [material, list] of barBatches) {
+        const mesh = new THREE.Mesh(mergeGeometries(list), material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        list.forEach((g) => g.dispose());
+      }
+      barBatches.clear();
+    }
+
+    // ---- terrain: the tower stands on a mountain-top plateau; the ground falls away into a
+    //      sea of cloud, with tall ridges and a few peaks rising around it ----------------
+    const MIST_Y = -30;
+    const cloudMats = [];
+    let seaMat = null;
+    const PEAKS = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 11) * Math.PI * 2 + rand() * 0.5;
+      const r = 75 + rand() * 70;
+      return { x: Math.cos(a) * r, z: Math.sin(a) * r, h: 55 + rand() * 40, s: 22 + rand() * 20 };
+    });
+
+    function terrainH(x, z) {
+      const r = Math.hypot(x, z);
+      const ang = Math.atan2(z, x);
+      const drop = -46 * THREE.MathUtils.smoothstep(r, 19, 60);             // cliffs below the plateau
+
+      let bumps = 0;                                                          // peaks poking through the mist
+      for (const k of PEAKS) { const d2 = (x - k.x) ** 2 + (z - k.z) ** 2; bumps += k.h * Math.exp(-d2 / (2 * k.s * k.s)); }
+      bumps *= THREE.MathUtils.smoothstep(r, 40, 80);
+
+      const dAz = Math.atan2(Math.sin(ang - SUN_AZ), Math.cos(ang - SUN_AZ));
+      const dip = 1 - 0.75 * Math.exp(-(dAz * dAz) / 0.1);
+      let A = 100 + 55 * Math.sin(ang * 3 + 1.0) + 35 * Math.sin(ang * 7 + 0.4) + 20 * Math.sin(ang * 13 + 2.0);
+      A = Math.max(35, A) * (0.75 + 0.25 * Math.sin(r * 0.02 + ang * 2)) * dip;
+      const ridge = THREE.MathUtils.smoothstep(r, 100, 230) * (1 - 0.6 * THREE.MathUtils.smoothstep(r, 330, 480)) * A;
+
+      const rough = THREE.MathUtils.smoothstep(r, 60, 200) * (7 * Math.sin(x * 0.09) * Math.sin(z * 0.08) + 4 * Math.sin(x * 0.21 + z * 0.17));
+      return drop + bumps + ridge + rough;
+    }
+
+    function buildTerrain() {
+      const SIZE = 1000, SEG = LOW ? 120 : 200;
+      const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const rockLow = new THREE.Color(0x34406a), rockHigh = new THREE.Color(0x7f8cb4), russet = new THREE.Color(0x7c5d56);
+      const glow = new THREE.Color(0xd8cfc0), grass = new THREE.Color(0x3f6446);
+      const c = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const h = terrainH(x, z);
+        pos.setY(i, h);
+        const r = Math.hypot(x, z);
+        c.copy(rockLow).lerp(rockHigh, THREE.MathUtils.clamp((h + 46) / 150, 0, 1));
+        c.lerp(russet, THREE.MathUtils.smoothstep(h, -20, 10) * (1 - THREE.MathUtils.smoothstep(h, 40, 90)) * 0.35); // warm forested slopes
+        c.lerp(glow, THREE.MathUtils.smoothstep(h, 55, 150) * 0.55);          // dawn-lit summits
+        c.lerp(grass, (1 - THREE.MathUtils.smoothstep(r, 12, 22)) * 0.9);     // meadow on the plateau
+        c.offsetHSL(0, 0, (rand() - 0.5) * 0.05);
+        colors.set([c.r, c.g, c.b], i * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: triTex }));
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+
+    // Sea of cloud filling the valleys, patterned with the same overlapping-scale tessellation
+    function buildMistSea() {
+      const seaTex = makeScaleTexture('#a2afd2', '#a2afd2', '#b6c2df', 'rgba(255,255,255,0.18)');
+      seaTex.repeat.set(28, 28);
+      seaMat = new THREE.MeshBasicMaterial({ map: seaTex, transparent: true, opacity: 0.93, depthWrite: false });
+      const sea = new THREE.Mesh(new THREE.CircleGeometry(900, 48), seaMat);
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.y = MIST_Y;
+      scene.add(sea);
+    }
+
+    function buildForest() {
+      const N = 170;
+      const coneA = new THREE.ConeGeometry(1.5, 3.6, 6);  coneA.translate(0, 0.9 + 1.8, 0);
+      const coneB = new THREE.ConeGeometry(1.05, 2.8, 6); coneB.translate(0, 2.7 + 1.4, 0);
+      const trunk = new THREE.CylinderGeometry(0.18, 0.24, 1.4, 5); trunk.translate(0, 0.7, 0);
+      const leafMat = new THREE.MeshLambertMaterial({ flatShading: true, map: scaleTex });
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3f40, flatShading: true });
+      const A = new THREE.InstancedMesh(coneA, leafMat, N);
+      const B = new THREE.InstancedMesh(coneB, leafMat, N);
+      const T = new THREE.InstancedMesh(trunk, trunkMat, N);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+      const col = new THREE.Color();
+      for (let i = 0; i < N; i++) {
+        let x = 0, z = 0, h = 0, tries = 0;
+        do {
+          const ang = rand() * Math.PI * 2;
+          const r = 17 + Math.pow(rand(), 1.6) * 170;
+          x = Math.cos(ang) * r; z = Math.sin(ang) * r; h = terrainH(x, z);
+        } while ((h < -22 || h > 60) && ++tries < 40);
+        const ok = h >= -22 && h <= 60;
+        const sc = ok ? 0.8 + rand() * 0.9 : 0.0001;
+        p.set(x, h - 0.05, z);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
+        s.set(sc, sc * (0.9 + rand() * 0.4), sc);
+        m.compose(p, q, s);
+        A.setMatrixAt(i, m); B.setMatrixAt(i, m); T.setMatrixAt(i, m);
+        col.setHSL(0.40 + rand() * 0.06, 0.28 + rand() * 0.08, 0.17 + rand() * 0.08);
+        A.setColorAt(i, col); B.setColorAt(i, col);
+      }
+      [A, B, T].forEach((o) => { o.castShadow = false; o.receiveShadow = false; scene.add(o); });
+    }
+
+    function buildRocks() {
+      const rockMat = new THREE.MeshLambertMaterial({ color: 0x6a6684, flatShading: true });
+      for (let i = 0; i < 16; i++) {
+        const ang = rand() * Math.PI * 2;
+        const r = 9.5 + rand() * 10;
+        const sc = 0.5 + rand() * 1.3;
+        const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), rockMat);
+        rock.scale.set(sc * 1.2, sc * 0.6, sc);
+        rock.rotation.set(rand(), rand() * 6, rand());
+        const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+        rock.position.set(x, terrainH(x, z) + sc * 0.2, z);
+        rock.castShadow = true; rock.receiveShadow = true;
+        scene.add(rock);
+      }
+    }
+
+    function buildClouds() {
+      const texes = [makeCloudTexture(11), makeCloudTexture(23), makeCloudTexture(37)];
+      for (let i = 0; i < 16; i++) {
+        const cm = new THREE.SpriteMaterial({ map: texes[i % 3], transparent: true, opacity: 0.88, depthWrite: false });
+        cloudMats.push(cm);
+        const sp = new THREE.Sprite(cm);
+        const w = 110 + rand() * 110;
+        sp.scale.set(w, w / 4, 1);
+        const ang = rand() * Math.PI * 2, r = 120 + rand() * 260;
+        sp.position.set(Math.cos(ang) * r, -8 + rand() * 100, Math.sin(ang) * r);
+        scene.add(sp);
+      }
+    }
+
+    function buildEnvironment() {
+      // Physics ground (invisible; the visible terrain is flat here so they match)
+      platforms.push({ minX: -70, maxX: 70, minZ: -70, maxZ: 70, topY: 0, bottomY: -2, mesh: null });
+      // Concrete pad
+      addPlatform(0, 0.25, 0, 12, 0.25, 12, matConcrete, 0.7);
+      // Interlaced knot ring painted on the pad around the tower base
+      const ring = new THREE.Mesh(
+        new THREE.CircleGeometry(5.4, 64),
+        new THREE.MeshLambertMaterial({ map: knotTex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(0, 0.262, 0);
+      ring.receiveShadow = true;
+      scene.add(ring);
+
+      buildTerrain();
+      buildMistSea();
+      buildForest();
+      buildRocks();
+      buildClouds();
+    }
+
+    // ---- tower -------------------------------------------------------------
+    const towerLights = [];   // blinking red obstruction lights on the central mast
+
+    function addTowerLight(y, size, isTop) {
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(isTop ? 0.2 : 0.13, 12, 10),
+        new THREE.MeshBasicMaterial({ color: PAL.lightRed, fog: false })
+      );
+      core.position.set(0, y, 0);
+      scene.add(core);
+
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: PAL.lightRed, transparent: true, opacity: 0.8,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      }));
+      glow.position.set(0, y, 0);
+      glow.scale.set(size, size, 1);
+      scene.add(glow);
+
+      let pl = null;
+      if (isTop) {
+        pl = new THREE.PointLight(PAL.lightRed, 1.5, 16, 1.6);
+        pl.position.set(0, y, 0);
+        scene.add(pl);
+      }
+      towerLights.push({ y, size, core, glow, pl, phase: towerLights.length * 0.55 });
+    }
+
+    function buildTelecomTower() {
+      const w = TOWER_HALF_WIDTH;
+      const corners = [[-w, w], [w, w], [w, -w], [-w, -w]];
+
+      const missingFaceByTier = { 2: 0, 4: 1, 5: 0, 7: 3, 9: 0, 10: 2, 12: 0, 13: 1, 15: 0, 16: 3 };
+
+      const restPlatforms = [
+        { tier: 3,  face: 0, width: 3.4, depth: 1.5 },
+        { tier: 6,  face: 1, width: 1.5, depth: 3.4 },
+        { tier: 8,  face: 3, width: 1.5, depth: 3.4 },
+        { tier: 11, face: 0, width: 3.4, depth: 1.5 },
+        { tier: 14, face: 2, width: 3.4, depth: 1.5 },
+        { tier: 17, face: 0, width: 3.6, depth: 1.6 }
+      ];
+
+      for (let t = 0; t < NUM_TIERS; t++) {
+        const y0 = t * TIER_HEIGHT;
+        const y1 = (t + 1) * TIER_HEIGHT;
+        const yMid = (y0 + y1) * 0.5;
+        const isRedTier = Math.floor(t / 2) % 2 === 0;
+        const tierMat = isRedTier ? matRust : matCream;
+
+        for (let c = 0; c < 4; c++) {
+          const skipCorner = (t === 9 && c === 1) || (t === 15 && c === 0);
+          if (!skipCorner) {
+            const [cx, cz] = corners[c];
+            addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat);
+          }
+        }
+
+        for (let f = 0; f < 4; f++) {
+          const [xA, zA] = corners[f];
+          const [xB, zB] = corners[(f + 1) % 4];
+          const isMissing = missingFaceByTier[t] === f;
+
+          if (!isMissing) {
+            addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat);
+            addGrabSegment(xA, yMid, zA, xB, yMid, zB, 0.18, matSteel);
+            if (t % 2 === 0) addGrabSegment(xA, y0, zA, xB, y1, zB, 0.16, tierMat);
+            else             addGrabSegment(xB, y0, zB, xA, y1, zA, 0.16, tierMat);
+          } else {
+            const stubA = new THREE.Vector3(xA, y1, zA).lerp(new THREE.Vector3(xB, y1, zB), 0.18);
+            const stubB = new THREE.Vector3(xB, y1, zB).lerp(new THREE.Vector3(xA, y1, zA), 0.18);
+            addGrabSegment(xA, y1, zA, stubA.x, stubA.y, stubA.z, 0.24, tierMat);
+            addGrabSegment(xB, y1, zB, stubB.x, stubB.y, stubB.z, 0.24, tierMat);
+          }
+        }
+
+        restPlatforms.forEach((rp) => {
+          if (rp.tier === t) {
+            const py = y0;
+            const offset = w + 0.55;
+            if (rp.face === 0) addPlatform(0, py, offset, rp.width, 0.35, rp.depth, matWood);
+            if (rp.face === 1) addPlatform(offset, py, 0, rp.width, 0.35, rp.depth, matWood);
+            if (rp.face === 2) addPlatform(0, py, -offset, rp.width, 0.35, rp.depth, matWood);
+            if (rp.face === 3) addPlatform(-offset, py, 0, rp.width, 0.35, rp.depth, matWood);
+          }
+        });
+      }
+
+      // Summit deck + antenna mast
+      addPlatform(0, SUMMIT_Y, 0, 5.6, 0.45, 5.6, matWood, 0.5);
+      addMesh(roundedBoxGeo(5.8, 0.18, 5.8, 0.55), matWoodTrim, 0, SUMMIT_Y - 0.35, 0);
+
+      const MAST_TOP = SUMMIT_Y + 6.2;
+      addMesh(new THREE.CylinderGeometry(0.08, 0.14, MAST_TOP - SUMMIT_Y, 8), matCreamPlain, 0, SUMMIT_Y + (MAST_TOP - SUMMIT_Y) / 2, 0, { receive: false });
+      addMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 20), matRustPlain, 0, SUMMIT_Y + 2.2, 0);
+      addMesh(new THREE.CylinderGeometry(0.6, 0.6, 0.1, 20), matCreamPlain, 0, SUMMIT_Y + 3.8, 0);
+
+      // Slim central cable mast from ground to deck, carrying the blinking lights
+      addMesh(new THREE.CylinderGeometry(0.06, 0.06, SUMMIT_Y, 6), matSteelPlain, 0, SUMMIT_Y / 2, 0, { shadow: false, receive: false });
+
+      // Red obstruction lights: spaced so at least one is always in view above you
+      [14, 28, 42].forEach((y) => {
+        addMesh(new THREE.SphereGeometry(0.16, 10, 8), matSteelPlain, 0, y, 0, { shadow: false, receive: false });
+        addTowerLight(y, 1.5, false);
+      });
+      addTowerLight(MAST_TOP + 0.15, 2.6, true);
+
+      flushBarBatches();
+    }
+
+    buildEnvironment();
+    buildTelecomTower();
+
+    // =========================================================================
+    // 3. CLIMBER — soft capsule figure
+    // =========================================================================
+    const climberGroup = new THREE.Group();
+    scene.add(climberGroup);
+
+    // Subtle woven / tessellated patterns on the clothes (greyscale; tinted by the material colour)
+    const teeTex = makeTriTexture();
+    teeTex.repeat.set(5, 3);
+    const cargoTex = makeWeaveTexture('#ececec', '#f7f7f7', '#dcdcdc');
+    cargoTex.repeat.set(3, 2.5);
+
+    // Auburn glints: under direct light the dark brunette hair warms toward red-gold
+    function applyAuburn(material) {
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
+          'vec3 outgoingLight = reflectedLight.directDiffuse * vec3(2.8, 1.05, 0.36) + reflectedLight.indirectDiffuse + totalEmissiveRadiance;'
+        );
+      };
+      material.customProgramCacheKey = () => 'auburn';
+    }
+
+    const matSkin = mat(PAL.skin);
+    const matTee = mat(PAL.tee, { map: teeTex });
+    const matCargo = mat(PAL.cargo, { map: cargoTex });
+    const matCargoDark = mat(PAL.cargoDark);
+    const matShoe = mat(PAL.shoe);
+    const matHair = mat(PAL.hair, { emissive: 0x160806 });
+    applyAuburn(matHair);
+    const matEye = mat(0x1d1a20);
+
+    // Original round badge print for the back of the tee: gold ring, dark field, muted rainbow arcs
+    function makeBadgeTexture() {
+      const S = 256, h = S / 2;
+      const [c, g] = newCanvas(S, S);
+      g.fillStyle = '#c9a45a'; g.beginPath(); g.arc(h, h, h - 2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#23212b'; g.beginPath(); g.arc(h, h, h - 18, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#c9a45a'; g.lineWidth = 3; g.beginPath(); g.arc(h, h, h - 28, 0, Math.PI * 2); g.stroke();
+      ['#b4574f', '#d08a54', '#d6b95e', '#6f9a6a', '#5f86a8', '#7a6fa6'].forEach((col, i) => {
+        g.strokeStyle = col; g.lineWidth = 11;
+        g.beginPath(); g.arc(h, h + 30, 88 - i * 12.5, Math.PI, Math.PI * 2); g.stroke();
+      });
+      g.fillStyle = '#c9a45a'; g.beginPath(); g.arc(h, h + 30, 10, 0, Math.PI * 2); g.fill();
+      return canvasTex(c, { repeat: false });
+    }
+
+    const bodyVisual = new THREE.Group();
+    climberGroup.add(bodyVisual);
+
+    function part(geo, material, x, y, z, sx = 1, sy = 1, sz = 1) {
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      m.castShadow = true;
+      return m;
+    }
+
+    // Torso: black tee, cargo waistband, round badge print on the back
+    bodyVisual.add(part(new THREE.CapsuleGeometry(0.26, 0.28, 4, 12), matTee, 0, 0.15, 0, 1.15, 1, 0.75));
+    bodyVisual.add(part(new THREE.SphereGeometry(1, 12, 8), matCargo, 0, -0.2, 0, 0.31, 0.15, 0.22));
+    const badge = new THREE.Mesh(
+      new THREE.CircleGeometry(0.14, 28),
+      new THREE.MeshLambertMaterial({ map: makeBadgeTexture(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    );
+    badge.position.set(0, 0.2, 0.205);
+    bodyVisual.add(badge);
+
+    // Head, hair cap, fringe
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.8, 0);
+    bodyVisual.add(headGroup);
+    headGroup.add(part(new THREE.SphereGeometry(0.23, 14, 12), matSkin, 0, 0, 0));
+    headGroup.add(part(new THREE.SphereGeometry(0.255, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.64), matHair, 0, 0.01, 0.02));
+    headGroup.add(part(new THREE.SphereGeometry(1, 10, 8), matHair, 0, 0.1, -0.17, 0.2, 0.09, 0.1));
+    headGroup.add(part(new THREE.SphereGeometry(0.022, 8, 6), matEye, -0.08, 0.0, -0.215));
+    headGroup.add(part(new THREE.SphereGeometry(0.022, 8, 6), matEye, 0.08, 0.0, -0.215));
+
+    // Long hair: hangs down the back, streams up and fans out (like raised fingers) when falling
+    const hairStrands = [];
+    const HAIR_STRANDS = 7;
+    let hairLift = 0;
+    for (let i = 0; i < HAIR_STRANDS; i++) {
+      const k = i - (HAIR_STRANDS - 1) / 2;                       // -3 .. 3
+      const len = 0.30 + (1 - Math.abs(k) / 3) * 0.12 + rand() * 0.03;
+      const piv = new THREE.Group();
+      piv.position.set(k * 0.06, 0.04 - Math.abs(k) * 0.012, 0.17);
+      piv.add(part(new THREE.CapsuleGeometry(0.05, len, 4, 6), matHair, 0, -(len / 2 + 0.05), 0));
+      headGroup.add(piv);
+      hairStrands.push({ piv, k });
+    }
+
+    const ARM_VISUAL_LENGTH = 0.85;   // shoulder -> far side of the hand at scale 1
+
+    function createArm() {
+      const pivot = new THREE.Group();
+      pivot.add(part(new THREE.CapsuleGeometry(0.1, 0.16, 4, 8), matTee, 0, 0.15, 0));       // short sleeve
+      pivot.add(part(new THREE.CapsuleGeometry(0.082, 0.28, 4, 8), matSkin, 0, 0.47, 0));    // forearm
+      pivot.add(part(new THREE.SphereGeometry(0.11, 10, 8), matSkin, 0, 0.74, 0));           // hand
+      scene.add(pivot);
+      return { pivot };
+    }
+    const leftArm = createArm();
+    const rightArm = createArm();
+
+    // Long green cargo pants with thigh pockets and white trainers
+    function createLeg(xOffset) {
+      const pivot = new THREE.Group();
+      pivot.position.set(xOffset, -0.22, 0);
+      bodyVisual.add(pivot);
+      pivot.add(part(new THREE.CapsuleGeometry(0.125, 0.36, 4, 8), matCargo, 0, -0.3, 0));
+      pivot.add(part(roundedBoxGeo(0.075, 0.18, 0.2, 0.03), matCargoDark, Math.sign(xOffset) * 0.125, -0.26, 0));
+      pivot.add(part(new THREE.CylinderGeometry(0.132, 0.145, 0.06, 10), matCargoDark, 0, -0.55, 0));
+      pivot.add(part(new THREE.SphereGeometry(0.15, 10, 8), matShoe, 0, -0.63, -0.06, 0.95, 0.7, 1.35));
+      return pivot;
+    }
+    const leftLegPivot = createLeg(-0.19);
+    const rightLegPivot = createLeg(0.19);
+
+    // =========================================================================
+    // 4. CLIMBER PHYSICS & LIMB STATE
+    // =========================================================================
+    const MAX_GRIP = 100;
+    const MAX_REACH = 1.3;            // arm length: max shoulder -> bar distance while gripping
+    const SHOULDER_DX = 0.44;
+    const SHOULDER_DY = 0.42;
+
+    // ---- feel tuning -------------------------------------------------------
+    const GRIP_SENS_X = 0.0016;      // metres per mouse pixel while holding a bar
+    const GRIP_SENS_Y = 0.0032;
+    const GRIP_MAX_SPEED_X = 2.8;    // m/s cap on mouse-driven body motion while gripping
+    const GRIP_MAX_SPEED_Y = 2.4;
+    const WALK_SENS_X = 0.003;       // sideways mouse sensitivity when standing free
+    const SWING_BOOST_X = 1.3;       // release-velocity multipliers (swing / mini hop)
+    const SWING_BOOST_Y = 2.0;
+    const SWING_MAX_X = 4.0;
+    const SWING_MAX_UP = 6.5;
+    const SWING_MAX_DOWN = -4.0;
+    const EXHAUST_RECOVER = 35;      // grip a spent hand needs before it can grab again
+    const GRAVITY = -18.0;
+
+    // ---- swing / pendulum feel (while gripping) ----
+    const GRIP_GRAVITY = 14.0;       // m/s^2 pulling a gripping body down (mostly off while you steer)
+    const GRIP_DRAG_STEER = 7.0;     // 1/s drag while you actively move the mouse (also scales mouse impulses)
+    const GRIP_DRAG_SWING = 1.3;     // 1/s lateral drag when hanging and coasting: this is the swing
+    const GRIP_DRAG_COAST_Y = 3.0;   // 1/s vertical drag when coasting
+    const GRIP_VEL_X = 3.4;          // m/s caps on body velocity while gripping
+    const GRIP_VEL_UP = 3.2;
+    const GRIP_VEL_DOWN = -6.0;
+
+    // ---- end-of-run par (only ever shown on the summit card) ----
+    const PAR_MOVES = 60;            // hand grabs
+    const PAR_TIME = 150;            // seconds
+    const PLANE_DEPTH = TOWER_HALF_WIDTH + 0.65;
+
+    // Face planes: 0 = Front (+Z), 1 = Right (+X), 2 = Back (-Z), 3 = Left (-X)
+    const state = {
+      currentFace: 0,
+      planeOffset: 0,
+      bodyLeanAngle: 0,
+      pos: new THREE.Vector3(0, 1.35, PLANE_DEPTH),
+      vy: 0,                // vertical velocity while free
+      leftGrip: MAX_GRIP,
+      rightGrip: MAX_GRIP,
+      leftLatched: false,
+      rightLatched: false,
+      leftExhausted: false,
+      rightExhausted: false,
+      velT: 0,            // sideways velocity in the face plane (airborne)
+      swingVelT: 0,       // body velocity while gripping (pendulum + flick momentum, used on release)
+      swingVelY: 0,
+      steer: 0,           // 0..1: how actively the mouse is moving the body
+      prevHands: 0,       // hands holding at the end of the last step
+      pulling: false,     // body above the hands (grip draining)
+      groundedPrev: true,
+      landImpact: 0,      // set by physics on a hard landing, consumed by the visuals
+      winT: 0,
+      winTimer: null,
+      leftAnchor: new THREE.Vector3(),
+      rightAnchor: new THREE.Vector3(),
+      leftFootGrounded: false,
+      rightFootGrounded: false,
+      isResting: false,
+      moves: 0,           // hand grabs this run
+      elapsed: 0,         // seconds since the first grab
+      clockOn: false,
+      jumpT: 0,           // a touch flick asked for a hop from the deck (seconds left to honour it)
+      jumpVy: 0,
+      jumpVt: 0,
+      won: false
+    };
+
+    // Only two keys: A = left hand, D = right hand. Everything else is mouse.
+    const keys = { KeyA: false, KeyD: false };
+
+    // The four climbing planes, built once. basePos() writes into a shared scratch vector.
+    const _basePos = new THREE.Vector3();
+    const FACES = [
+      { tangent: new THREE.Vector3(1, 0, 0),  normal: new THREE.Vector3(0, 0, 1),  yaw: 0,
+        basePos: (off, y) => _basePos.set(off, y, PLANE_DEPTH) },
+      { tangent: new THREE.Vector3(0, 0, -1), normal: new THREE.Vector3(1, 0, 0),  yaw: Math.PI / 2,
+        basePos: (off, y) => _basePos.set(PLANE_DEPTH, y, -off) },
+      { tangent: new THREE.Vector3(-1, 0, 0), normal: new THREE.Vector3(0, 0, -1), yaw: Math.PI,
+        basePos: (off, y) => _basePos.set(-off, y, -PLANE_DEPTH) },
+      { tangent: new THREE.Vector3(0, 0, 1),  normal: new THREE.Vector3(-1, 0, 0), yaw: -Math.PI / 2,
+        basePos: (off, y) => _basePos.set(-PLANE_DEPTH, y, off) }
+    ];
+    function getFaceOrientation(face) { return FACES[((face % 4) + 4) % 4]; }
+
+    function resetClimber() {
+      state.currentFace = 0;
+      state.planeOffset = 0;
+      state.bodyLeanAngle = 0;
+      state.pos.set(0, 1.35, PLANE_DEPTH);
+      state.vy = 0;
+      state.leftGrip = MAX_GRIP;
+      state.rightGrip = MAX_GRIP;
+      state.leftLatched = false;
+      state.rightLatched = false;
+      state.leftExhausted = false;
+      state.rightExhausted = false;
+      state.velT = 0;
+      state.swingVelT = 0;
+      state.swingVelY = 0;
+      state.steer = 0;
+      state.prevHands = 0;
+      state.pulling = false;
+      state.groundedPrev = true;
+      state.landImpact = 0;
+      mouseDX = 0; mouseDY = 0;
+      state.leftFootGrounded = true;
+      state.rightFootGrounded = true;
+      state.isResting = false;
+      state.moves = 0;
+      state.elapsed = 0;
+      state.clockOn = false;
+      state.jumpT = 0;
+      state.won = false;
+      state.winT = 0;
+      clearTimeout(state.winTimer);
+      document.getElementById('win-overlay').classList.add('hidden');
+    }
+
+    // The par card: only built when you reach the top, never shown during play.
+    function fmtTime(s) {
+      const m = Math.floor(s / 60), r = Math.floor(s % 60);
+      return `${m}:${String(r).padStart(2, '0')}`;
+    }
+    function parText(diff, unit) {
+      if (diff === 0) return 'On par';
+      return `${Math.abs(diff)}${unit} ${diff < 0 ? 'under' : 'over'} par`;
+    }
+    function showResults() {
+      const moves = state.moves, secs = Math.round(state.elapsed);
+      document.getElementById('win-time-text').textContent =
+        `You climbed the ${SUMMIT_Y.toFixed(1)}m tower just as the sun rose.`;
+      document.getElementById('win-moves').textContent = String(moves);
+      document.getElementById('win-moves-par').textContent = `Par ${PAR_MOVES} · ${parText(moves - PAR_MOVES, '')}`;
+      document.getElementById('win-time').textContent = fmtTime(secs);
+      document.getElementById('win-time-par').textContent = `Par ${fmtTime(PAR_TIME)} · ${parText(secs - PAR_TIME, 's')}`;
+      let verdict;
+      if (moves <= PAR_MOVES && secs <= PAR_TIME) verdict = 'Under par: a clean, unhurried line.';
+      else if (moves <= PAR_MOVES)                 verdict = 'Efficient hands, a patient pace.';
+      else if (secs <= PAR_TIME)                   verdict = 'Quick, if a little busy with the hands.';
+      else                                         verdict = 'Slow and sure. The sunrise waited for you.';
+      document.getElementById('win-verdict').textContent = verdict;
+    }
+
+    // =========================================================================
+    // 5. INPUT & POINTER LOCK
+    // =========================================================================
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const playAgainBtn = document.getElementById('play-again-btn');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const resumeBtn = document.getElementById('resume-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const soundBtn = document.getElementById('sound-btn');
+
+    const touches = new Map();   // active touch pointers
+    let dragId = null;           // the one finger steering the body
+    let started = false;        // the start card has been dismissed
+    let paused = false;         // pointer lock was lost mid-run (Esc): world stops, overlay shows
+    let hadLock = false;        // pointer lock has worked at least once (so a missing lock never freezes the game)
+    let ignorePauseUntil = 0;
+
+    function requestLock() {
+      if (document.pointerLockElement === canvas || state.won) return;
+      try {
+        if (canvas.requestPointerLock) {
+          const promise = canvas.requestPointerLock();
+          if (promise && promise.catch) promise.catch(() => {});
+        }
+      } catch (err) {}
+    }
+
+    function safeExitLock() {
+      if (document.pointerLockElement && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (err) {}
+      }
+    }
+
+    function beginPlay() {
+      started = true;
+      Sfx.init();
+      if (IS_TOUCH) {
+        document.getElementById('legend').classList.remove('fade');
+        setTimeout(() => document.getElementById('legend').classList.add('fade'), 10000);
+        try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
+      }
+      startOverlay.classList.add('hidden');
+      requestLock();
+    }
+    startOverlay.addEventListener('click', beginPlay);
+    startBtn.addEventListener('click', (e) => { e.stopPropagation(); beginPlay(); });
+
+    // Resuming waits for the lock to actually come back (browsers refuse it for a moment after Esc),
+    // so the world stays paused until it does; click again if the first try is refused.
+    function pauseGame() {
+      if (!started || state.won || paused) return;
+      paused = true;
+      keys.KeyA = false; keys.KeyD = false;
+      touches.clear(); dragId = null;
+      pauseOverlay.classList.remove('hidden');
+      Sfx.suspend();
+    }
+    function resumeGame() {
+      if (IS_TOUCH || !canvas.requestPointerLock) {        // no pointer lock to wait for
+        paused = false;
+        pauseOverlay.classList.add('hidden');
+        Sfx.resume();
+      } else requestLock();
+    }
+    pauseOverlay.addEventListener('click', resumeGame);
+    resumeBtn.addEventListener('click', (e) => { e.stopPropagation(); resumeGame(); });
+    document.getElementById('pause-btn').addEventListener('click', pauseGame);
+    soundBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      soundBtn.textContent = Sfx.toggleMute() ? 'Sound: off' : 'Sound: on';
+    });
+
+    canvas.addEventListener('click', () => {
+      if (started && !paused && document.pointerLockElement !== canvas && !state.won) requestLock();
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === canvas) {
+        hadLock = true;
+        paused = false;
+        pauseOverlay.classList.add('hidden');
+        Sfx.resume();
+      } else if (hadLock && performance.now() > ignorePauseUntil) {
+        pauseGame();
+      }
+    });
+
+    function restartRun() {
+      ignorePauseUntil = performance.now() + 600;
+      keys.KeyA = false; keys.KeyD = false;
+      touches.clear(); dragId = null;
+      paused = false;
+      pauseOverlay.classList.add('hidden');
+      safeExitLock();
+      resetClimber();
+      setTimeout(requestLock, 100);
+    }
+    resetBtn.addEventListener('click', restartRun);
+    restartBtn.addEventListener('click', (e) => { e.stopPropagation(); restartRun(); });
+    playAgainBtn.addEventListener('click', restartRun);
+
+    // Mouse deltas are collected here and shared out over the fixed physics steps of each frame.
+    let mouseDX = 0, mouseDY = 0;
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas || state.won || paused || !started) return;
+      mouseDX += e.movementX;
+      mouseDY += e.movementY;
+    });
+
+    window.addEventListener('keydown', (e) => { if (e.code in keys) keys[e.code] = true; });
+    window.addEventListener('keyup',   (e) => { if (e.code in keys) keys[e.code] = false; });
+    window.addEventListener('blur', () => { keys.KeyA = false; keys.KeyD = false; });
+
+    // Leaving the page, or turning a phone sideways, pauses the climb.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+    window.addEventListener('pagehide', pauseGame);
+    const landscapeMQ = window.matchMedia('(orientation: landscape)');
+    const onOrientation = () => { if (IS_TOUCH && landscapeMQ.matches) pauseGame(); };
+    if (landscapeMQ.addEventListener) landscapeMQ.addEventListener('change', onOrientation);
+    document.addEventListener('gesturestart', (e) => e.preventDefault());   // no pinch-zoom on iOS
+
+    // ---- touch ----------------------------------------------------------------
+    //  tap left / right half   toggle that hand (on lift, so a drag never toggles)
+    //  drag                    move the body (any finger that travels past TAP_SLOP steers)
+    //  flick (fast lift)       let go of both hands and launch; on a deck, a small jump
+    const TOUCH_GAIN = 1.4;         // mouse-pixel equivalents per finger pixel
+    const TAP_SLOP = 10;            // px a finger may travel and still be a tap
+    const TAP_MAX_MS = 350;
+    const FLICK_MIN_SPEED = 1200;   // px/s at lift
+    const JUMP_VY_MIN = 3.5, JUMP_VY_MAX = 6.0;
+
+    function flick(vx, vy) {
+      keys.KeyA = false; keys.KeyD = false;     // let go: the body's own momentum is the launch
+      const grounded = state.leftFootGrounded || state.rightFootGrounded;
+      if (grounded && -vy > Math.abs(vx) * 0.5) {
+        state.jumpVy = THREE.MathUtils.clamp(-vy * TOUCH_GAIN * GRIP_SENS_Y, JUMP_VY_MIN, JUMP_VY_MAX);
+        state.jumpVt = THREE.MathUtils.clamp(vx * TOUCH_GAIN * GRIP_SENS_X, -3, 3);
+        state.jumpT = 0.25;
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !started || paused || state.won) return;
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      Sfx.resume();
+      const now = performance.now();
+      touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: now, moved: false, hist: [{ t: now, x: e.clientX, y: e.clientY }] });
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const p = touches.get(e.pointerId);
+      if (!p) return;
+      e.preventDefault();
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      const now = performance.now();
+      p.hist.push({ t: now, x: p.x, y: p.y });
+      while (p.hist.length > 2 && now - p.hist[0].t > 120) p.hist.shift();
+      if (!p.moved) {
+        if (Math.hypot(p.x - p.x0, p.y - p.y0) <= TAP_SLOP) return;
+        p.moved = true;
+        if (dragId === null) { dragId = e.pointerId; mouseDX += (p.x - p.x0) * TOUCH_GAIN; mouseDY += (p.y - p.y0) * TOUCH_GAIN; }
+        return;
+      }
+      if (e.pointerId === dragId) { mouseDX += dx * TOUCH_GAIN; mouseDY += dy * TOUCH_GAIN; }
+    });
+
+    function endTouch(e) {
+      const p = touches.get(e.pointerId);
+      if (!p) return;
+      touches.delete(e.pointerId);
+      if (e.pointerId === dragId) dragId = null;
+      if (e.type !== 'pointerup' || paused || state.won) return;
+      const now = performance.now();
+      if (!p.moved) {
+        if (now - p.t0 <= TAP_MAX_MS) {                       // a tap: toggle the hand on that side
+          if (p.x < window.innerWidth / 2) keys.KeyA = !keys.KeyA; else keys.KeyD = !keys.KeyD;
+        }
+        return;
+      }
+      if (e.pointerId !== undefined && p.hist.length >= 2) {   // lift speed over the last ~100 ms
+        const a = p.hist[0], b = p.hist[p.hist.length - 1];
+        const s = (b.t - a.t) / 1000;
+        if (s > 0.016 && now - b.t < 80) {
+          const vx = (b.x - a.x) / s, vy = (b.y - a.y) / s;
+          if (Math.hypot(vx, vy) >= FLICK_MIN_SPEED) flick(vx, vy);
+        }
+      }
+    }
+    canvas.addEventListener('pointerup', endTouch);
+    canvas.addEventListener('pointercancel', endTouch);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // =========================================================================
+    // 6. GEOMETRY HELPERS
+    // =========================================================================
+    const _ab = new THREE.Vector3();
+    const _ap = new THREE.Vector3();
+    const _cand = new THREE.Vector3();
+    const _grab = new THREE.Vector3();
+    const _gnd = new THREE.Vector3();
+
+    function closestPointOnSegment(point, a, b, target) {
+      _ab.subVectors(b, a);
+      _ap.subVectors(point, a);
+      const lenSq = _ab.lengthSq();
+      let t = lenSq > 0.00001 ? _ap.dot(_ab) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      return target.copy(a).addScaledVector(_ab, t);
+    }
+
+    // Writes the bar point this shoulder would grab into `out`; false when nothing is in reach.
+    function findBestGrabPoint(shoulderWorldPos, out) {
+      let bestScore = Infinity, found = false;
+      for (let i = 0; i < grabBars.length; i++) {
+        const bar = grabBars[i];
+        closestPointOnSegment(shoulderWorldPos, bar.p1, bar.p2, _cand);
+        const dist = shoulderWorldPos.distanceTo(_cand);
+        if (dist <= MAX_REACH) {
+          const score = dist - (_cand.y - shoulderWorldPos.y) * 0.35;   // prefer bars above the shoulder
+          if (score < bestScore) { bestScore = score; out.copy(_cand); found = true; }
+        }
+      }
+      return found;
+    }
+
+    function checkFootPlatformContact(footWorldPos) {
+      const footRadius = 0.24;
+      for (let i = 0; i < platforms.length; i++) {
+        const p = platforms[i];
+        const withinXZ =
+          footWorldPos.x >= p.minX - footRadius && footWorldPos.x <= p.maxX + footRadius &&
+          footWorldPos.z >= p.minZ - footRadius && footWorldPos.z <= p.maxZ + footRadius;
+        if (withinXZ && Math.abs(footWorldPos.y - p.topY) <= 0.16 && state.vy <= 0.5) return p.topY;
+      }
+      return null;
+    }
+
+    // Hard arm-length constraint, solved in face-plane coordinates (planeOffset, pos.y)
+    const REACH_HANDS = [
+      { key: 'leftLatched',  anchor: state.leftAnchor,  side: -1 },
+      { key: 'rightLatched', anchor: state.rightAnchor, side:  1 }
+    ];
+    function enforceArmReach(faceInfo) {
+      for (let pass = 0; pass < 3; pass++) {
+        for (const h of REACH_HANDS) {
+          if (!state[h.key]) continue;
+
+          const depth = h.anchor.dot(faceInfo.normal) - PLANE_DEPTH;
+          const r2 = MAX_REACH * MAX_REACH - depth * depth;
+          if (r2 <= 0) { state[h.key] = false; continue; }
+
+          const dT = (state.planeOffset + h.side * SHOULDER_DX) - h.anchor.dot(faceInfo.tangent);
+          const dY = (state.pos.y + SHOULDER_DY) - h.anchor.y;
+          const dist = Math.hypot(dT, dY);
+          const r = Math.sqrt(r2);
+
+          if (dist > r) {
+            const k = r / dist;
+            state.planeOffset += dT * k - dT;
+            state.pos.y += dY * k - dY;
+          }
+          // The reach circle is the real limit below the hand; this only stops absurd values.
+          state.pos.y = THREE.MathUtils.clamp(state.pos.y, h.anchor.y - 1.7, h.anchor.y + 0.6);
+        }
+      }
+
+      for (const h of REACH_HANDS) {
+        if (!state[h.key]) continue;
+        const dT = (state.planeOffset + h.side * SHOULDER_DX) - h.anchor.dot(faceInfo.tangent);
+        const dY = (state.pos.y + SHOULDER_DY) - h.anchor.y;
+        const depth = h.anchor.dot(faceInfo.normal) - PLANE_DEPTH;
+        if (Math.hypot(dT, dY, depth) > MAX_REACH + 0.05) state[h.key] = false;
+      }
+
+      const maxOff = TOWER_HALF_WIDTH + 0.4;
+      state.planeOffset = THREE.MathUtils.clamp(state.planeOffset, -maxOff, maxOff);
+    }
+
+    // =========================================================================
+    // 6b. SOUND  (all synthesised with WebAudio: wind, grip, breath, landings)
+    // =========================================================================
+    const Sfx = (() => {
+      let ctx = null, master = null, windG = null, windF = null, breathG = null;
+      let whiteBuf = null, muted = false, breathPhase = 0;
+
+      function init() {
+        if (ctx) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          ctx = new AC();
+          // iOS: route web audio as "playback" so the silent switch doesn't mute it
+          try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+          try {
+            const n = 4410, bytes = new Uint8Array(44 + n);
+            const dv = new DataView(bytes.buffer), wr = (o, s) => { for (let i = 0; i < s.length; i++) bytes[o + i] = s.charCodeAt(i); };
+            wr(0, 'RIFF'); dv.setUint32(4, 36 + n, true); wr(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+            dv.setUint16(22, 1, true); dv.setUint32(24, 44100, true); dv.setUint32(28, 44100, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+            wr(36, 'data'); dv.setUint32(40, n, true); bytes.fill(128, 44);
+            const a = document.createElement('audio');
+            a.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+            a.loop = true; a.setAttribute('playsinline', '');
+            a.play().catch(() => {});
+          } catch (e) {}
+          master = ctx.createGain();
+          master.gain.value = muted ? 0 : 0.8;
+          master.connect(ctx.destination);
+
+          const sr = ctx.sampleRate;
+          whiteBuf = ctx.createBuffer(1, sr, sr);
+          const w = whiteBuf.getChannelData(0);
+          for (let i = 0; i < sr; i++) w[i] = Math.random() * 2 - 1;
+
+          // brown-ish noise, mirrored so the loop has no seam
+          const len = sr * 2, brownBuf = ctx.createBuffer(1, len, sr);
+          const b = brownBuf.getChannelData(0);
+          let last = 0;
+          for (let i = 0; i < len / 2; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; b[i] = last * 4; b[len - 1 - i] = b[i]; }
+
+          const wind = ctx.createBufferSource();
+          wind.buffer = brownBuf; wind.loop = true;
+          windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 320;
+          windG = ctx.createGain(); windG.gain.value = 0;
+          wind.connect(windF); windF.connect(windG); windG.connect(master); wind.start();
+
+          const br = ctx.createBufferSource();
+          br.buffer = whiteBuf; br.loop = true;
+          const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 750; bf.Q.value = 0.6;
+          breathG = ctx.createGain(); breathG.gain.value = 0;
+          br.connect(bf); bf.connect(breathG); breathG.connect(master); br.start();
+        } catch (e) { ctx = null; }
+      }
+
+      function burst(freq, q, dur, vol) {
+        if (!ctx || muted || ctx.state !== 'running') return;
+        const t0 = ctx.currentTime;
+        const s = ctx.createBufferSource(); s.buffer = whiteBuf;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        s.connect(f); f.connect(g); g.connect(master);
+        s.start(t0, Math.random() * 0.5, dur + 0.05);
+      }
+
+      function tone(f0, f1, dur, vol, type = 'sine', attack = 0.004) {
+        if (!ctx || muted || ctx.state !== 'running') return;
+        const t0 = ctx.currentTime;
+        const o = ctx.createOscillator(); o.type = type;
+        o.frequency.setValueAtTime(f0, t0);
+        if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(master);
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      }
+
+      return {
+        init,
+        grip()    { burst(2400, 1.4, 0.05, 0.22); tone(190, 70, 0.10, 0.2); },
+        release() { burst(1500, 1.0, 0.04, 0.08); },
+        land(impact) {
+          const v = Math.min(0.5, impact * 0.04);
+          tone(120, 42, 0.22, v);
+          burst(420, 0.8, 0.18, v * 0.8);
+        },
+        win() {
+          tone(392.0, 392.0, 3.4, 0.07, 'sine', 0.6);
+          tone(523.25, 523.25, 3.8, 0.05, 'sine', 0.9);
+          tone(659.25, 659.25, 4.2, 0.04, 'sine', 1.2);
+        },
+        // wind follows altitude, breathing follows strain / low grip
+        update(timeSec, dt, alt, strain, tension) {
+          if (!ctx || muted || ctx.state !== 'running') return;
+          const now = ctx.currentTime;
+          const gust = 0.5 + 0.5 * Math.sin(timeSec * 0.31) * Math.sin(timeSec * 0.17 + 1.3);
+          windG.gain.setTargetAtTime(0.035 + 0.09 * alt + 0.04 * gust * (0.4 + alt), now, 0.25);
+          windF.frequency.setTargetAtTime(260 + 520 * alt + 260 * gust, now, 0.25);
+          const effort = Math.max(strain, tension);
+          breathPhase += dt * Math.PI * 2 * (0.4 + 1.0 * effort);
+          const env = 0.5 + 0.5 * Math.sin(breathPhase);
+          const amp = Math.min(1, strain * 1.1 + tension * 0.6);
+          breathG.gain.setTargetAtTime(0.12 * amp * env * env, now, 0.05);
+        },
+        toggleMute() {
+          muted = !muted;
+          if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.05);
+          return muted;
+        },
+        suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
+        resume()  { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+      };
+    })();
+
+    // =========================================================================
+    // 7. CORE PHYSICS, GRIP STAMINA & REST
+    // =========================================================================
+    const STAMINA_HANDS = [
+      { latched: 'leftLatched',  grip: 'leftGrip',  spent: 'leftExhausted',  key: 'KeyA' },
+      { latched: 'rightLatched', grip: 'rightGrip', spent: 'rightExhausted', key: 'KeyD' }
+    ];
+    const _lShoulder = new THREE.Vector3();
+    const _rShoulder = new THREE.Vector3();
+    const _lFoot = new THREE.Vector3();
+    const _rFoot = new THREE.Vector3();
+
+    function onGrab() {
+      buzz(8);
+      state.moves++;
+      state.clockOn = true;
+      Sfx.grip();
+    }
+
+    // One fixed step. mdx / mdy are this step's share of the frame's mouse movement.
+    function updateClimberPhysics(dt, mdx, mdy) {
+      if (state.won) { state.vy *= 0.85; return; }
+      if (state.clockOn) state.elapsed += dt;
+
+      const faceInfo = getFaceOrientation(state.currentFace);
+      state.bodyLeanAngle *= Math.pow(0.1, dt);
+
+      const maxOff = TOWER_HALF_WIDTH + 0.4;
+      const prevOffset = state.planeOffset;
+      const prevY = state.pos.y;
+
+      _lShoulder.copy(state.pos).addScaledVector(faceInfo.tangent, -SHOULDER_DX); _lShoulder.y += SHOULDER_DY;
+      _rShoulder.copy(state.pos).addScaledVector(faceInfo.tangent,  SHOULDER_DX); _rShoulder.y += SHOULDER_DY;
+
+      const wasL = state.leftLatched, wasR = state.rightLatched;
+
+      // --- latch (a spent hand can't grab until it has recovered) ---
+      if (keys.KeyA && !state.leftExhausted && state.leftGrip > 0) {
+        if (!state.leftLatched && findBestGrabPoint(_lShoulder, _grab)) { state.leftLatched = true; state.leftAnchor.copy(_grab); }
+      } else state.leftLatched = false;
+
+      if (keys.KeyD && !state.rightExhausted && state.rightGrip > 0) {
+        if (!state.rightLatched && findBestGrabPoint(_rShoulder, _grab)) { state.rightLatched = true; state.rightAnchor.copy(_grab); }
+      } else state.rightLatched = false;
+
+      // --- feet ---
+      _lFoot.copy(state.pos).addScaledVector(faceInfo.tangent, -0.22); _lFoot.y -= 0.86;
+      _rFoot.copy(state.pos).addScaledVector(faceInfo.tangent,  0.22); _rFoot.y -= 0.86;
+      state.leftFootGrounded = checkFootPlatformContact(_lFoot) !== null;
+      state.rightFootGrounded = checkFootPlatformContact(_rFoot) !== null;
+      const anyFootGrounded = state.leftFootGrounded || state.rightFootGrounded;
+      const bothFeetGrounded = state.leftFootGrounded && state.rightFootGrounded;
+      state.isResting = bothFeetGrounded && state.leftLatched && state.rightLatched;
+
+      // --- grip stamina, per hand ---
+      let handCount = (state.leftLatched ? 1 : 0) + (state.rightLatched ? 1 : 0);
+      let highestAnchorY = -Infinity;
+      if (state.leftLatched)  highestAnchorY = Math.max(highestAnchorY, state.leftAnchor.y);
+      if (state.rightLatched) highestAnchorY = Math.max(highestAnchorY, state.rightAnchor.y);
+      const bodyAboveHands = handCount > 0 && (state.pos.y > (highestAnchorY - 0.3));
+      state.pulling = bodyAboveHands;
+
+      const hands = STAMINA_HANDS;
+      for (const h of hands) {
+        if (state[h.latched]) {
+          if (state.isResting)        state[h.grip] += 45 * dt;
+          else if (bodyAboveHands)    state[h.grip] -= (handCount === 1 ? 30 : 22) * dt;  // one-handed lock-off is harder
+          else                        state[h.grip] += 18 * dt;
+        } else {
+          state[h.grip] += (anyFootGrounded ? 35 : 22) * dt;                               // free hand recharges
+        }
+        state[h.grip] = Math.min(MAX_GRIP, state[h.grip]);
+
+        if (state[h.latched] && state[h.grip] <= 0) {      // out of grip: let go
+          state[h.grip] = 0;
+          state[h.latched] = false;
+          state[h.spent] = true;
+          if (IS_TOUCH) keys[h.key] = false;   // on touch a spent hand stays off until you tap it again
+        }
+        if (state[h.spent] && state[h.grip] >= EXHAUST_RECOVER) state[h.spent] = false;
+      }
+      handCount = (state.leftLatched ? 1 : 0) + (state.rightLatched ? 1 : 0);
+
+      if (state.leftLatched && !wasL) onGrab();
+      if (state.rightLatched && !wasR) onGrab();
+      if ((wasL && !state.leftLatched) || (wasR && !state.rightLatched)) Sfx.release();
+
+      if (handCount > 0) {
+        // ---------------- GRIPPING: a body on two arms, steered by the mouse ----------------
+        if (state.prevHands === 0) {            // fresh catch: kill any flight velocity
+          state.swingVelT = 0; state.swingVelY = 0; state.velT = 0;
+        }
+        state.vy = 0;
+
+        // How actively is the mouse moving? Steering is firm; letting go of the mouse lets
+        // gravity and momentum take over (that is the swing).
+        const mRate = (Math.abs(mdx) * GRIP_SENS_X + Math.abs(mdy) * GRIP_SENS_Y) / dt;
+        state.steer = Math.max(state.steer - dt / 0.2, Math.min(1, mRate / 0.5));
+        const steer = state.steer;
+
+        // Mouse movement is an impulse on the body's velocity. With the steering drag below, a
+        // slow drag moves the body exactly as far as before (same sensitivity and speed caps).
+        const maxStepX = GRIP_MAX_SPEED_X * dt, maxStepY = GRIP_MAX_SPEED_Y * dt;
+        state.swingVelT += THREE.MathUtils.clamp(mdx * GRIP_SENS_X, -maxStepX, maxStepX) * GRIP_DRAG_STEER;
+        state.swingVelY -= THREE.MathUtils.clamp(mdy * GRIP_SENS_Y, -maxStepY, maxStepY) * GRIP_DRAG_STEER;
+
+        // How far below the hands the body hangs: 0 = locked off above them (held, grip drains),
+        // 1 = hanging. Gravity only works on a hanging body, so a lock-off can be held while you
+        // spend grip, and a hang swings freely.
+        let topAnchorY = -Infinity;
+        if (state.leftLatched)  topAnchorY = Math.max(topAnchorY, state.leftAnchor.y);
+        if (state.rightLatched) topAnchorY = Math.max(topAnchorY, state.rightAnchor.y);
+        const hang = THREE.MathUtils.clamp((topAnchorY - 0.3 - state.pos.y) / 0.5, 0, 1);
+
+        // gravity (nearly off while steering), then drag
+        state.swingVelY -= GRIP_GRAVITY * hang * (1 - 0.85 * steer) * dt;
+        const dragT = THREE.MathUtils.lerp(THREE.MathUtils.lerp(GRIP_DRAG_STEER, GRIP_DRAG_SWING, hang), GRIP_DRAG_STEER, steer);
+        const dragY = THREE.MathUtils.lerp(GRIP_DRAG_COAST_Y, GRIP_DRAG_STEER, steer);
+        state.swingVelT *= Math.exp(-dragT * dt);
+        state.swingVelY *= Math.exp(-dragY * dt);
+        state.swingVelT = THREE.MathUtils.clamp(state.swingVelT, -GRIP_VEL_X, GRIP_VEL_X);
+        state.swingVelY = THREE.MathUtils.clamp(state.swingVelY, GRIP_VEL_DOWN, GRIP_VEL_UP);
+
+        state.planeOffset += state.swingVelT * dt;
+        state.pos.y += state.swingVelY * dt;
+        state.bodyLeanAngle = THREE.MathUtils.clamp(state.bodyLeanAngle - mdx * 0.003, -0.45, 0.45);
+        state.planeOffset = THREE.MathUtils.clamp(state.planeOffset, -maxOff, maxOff);
+
+        enforceArmReach(faceInfo);   // body can never be farther from a held bar than the arm reaches
+
+        // Velocity follows what the arms actually allowed: the reach limit turns a sideways flick
+        // into an arc and bleeds off speed it can't use.
+        const vT = (state.planeOffset - prevOffset) / dt;
+        const vY = (state.pos.y - prevY) / dt;
+        if (Math.abs(vT) < 8) state.swingVelT = vT;
+        state.swingVelY = THREE.MathUtils.clamp(vY, GRIP_VEL_DOWN, 8);
+      } else {
+        // ---------------- FREE (standing or airborne) ----------------
+        state.steer = 0;
+        if (state.prevHands > 0) {              // just let go: launch with the swing velocity
+          state.velT = THREE.MathUtils.clamp(state.swingVelT * SWING_BOOST_X, -SWING_MAX_X, SWING_MAX_X);
+          const up = state.swingVelY;
+          state.vy = THREE.MathUtils.clamp(up > 0 ? up * SWING_BOOST_Y : up, SWING_MAX_DOWN, SWING_MAX_UP);
+          state.swingVelT = 0; state.swingVelY = 0;
+        }
+
+        if (state.jumpT > 0) {                    // touch flick: a small hop off the deck
+          state.jumpT -= dt;
+          if (anyFootGrounded) {
+            state.vy = Math.max(state.vy, state.jumpVy);
+            state.velT = state.jumpVt;
+            state.jumpT = 0;
+          }
+        }
+
+        if (anyFootGrounded && state.vy <= 0) {   // walking on a platform
+          state.planeOffset = THREE.MathUtils.clamp(state.planeOffset + mdx * WALK_SENS_X, -maxOff, maxOff);
+          state.bodyLeanAngle = THREE.MathUtils.clamp(state.bodyLeanAngle - mdx * 0.003, -0.45, 0.45);
+          state.velT = 0;
+        }
+
+        state.vy = Math.max(state.vy + GRAVITY * dt, -22.0);
+        state.pos.y += state.vy * dt;
+        state.planeOffset += state.velT * dt;
+        state.velT *= Math.exp(-0.3 * dt);
+      }
+      state.prevHands = (state.leftLatched ? 1 : 0) + (state.rightLatched ? 1 : 0);
+
+      const target2DPos = faceInfo.basePos(state.planeOffset, state.pos.y);
+      state.pos.x = THREE.MathUtils.lerp(state.pos.x, target2DPos.x, Math.min(1, dt * 16));
+      state.pos.z = THREE.MathUtils.lerp(state.pos.z, target2DPos.z, Math.min(1, dt * 16));
+
+      const edgeBound = TOWER_HALF_WIDTH + 0.35;
+      if (state.planeOffset > edgeBound) {
+        state.currentFace = (state.currentFace + 1) % 4;
+        state.planeOffset = -TOWER_HALF_WIDTH + 0.1;
+      } else if (state.planeOffset < -edgeBound) {
+        state.currentFace = (state.currentFace + 3) % 4;
+        state.planeOffset = TOWER_HALF_WIDTH - 0.1;
+      }
+
+      const groundY = checkFootPlatformContact(_gnd.set(state.pos.x, state.pos.y - 0.86, state.pos.z));
+      if (groundY !== null && state.vy <= 0) {
+        if (state.prevHands > 0) {
+          // Gripping: only stop the feet sinking into the platform. Never pull the body back
+          // down, otherwise slow mouse pulls get snapped back every frame and you can't leave the deck.
+          if (state.pos.y < groundY + 0.86) {
+            state.pos.y = groundY + 0.86;
+            state.swingVelY = Math.max(0, state.swingVelY);
+          }
+        } else {
+          if (!state.groundedPrev && state.vy < -4.5) state.landImpact = Math.max(state.landImpact, -state.vy);
+          state.pos.y = groundY + 0.86;   // free: land / stand on the platform
+          state.velT = 0;
+        }
+        state.vy = 0;
+      }
+      if (state.pos.y < 0.86) {
+        if (state.prevHands === 0 && state.vy < -4.5) state.landImpact = Math.max(state.landImpact, -state.vy);
+        state.pos.y = 0.86; state.vy = 0; state.velT = 0;
+        state.swingVelY = Math.max(0, state.swingVelY);
+      }
+      state.groundedPrev = groundY !== null || state.pos.y <= 0.87;
+
+      const altitude = Math.max(0, state.pos.y - 0.86);
+      if (altitude >= SUMMIT_Y - 0.35 && !state.won) {
+        state.won = true;
+        Sfx.win();
+        showResults();
+        // let the sunrise play out before the banner appears
+        state.winTimer = setTimeout(() => {
+          if (!state.won) return;
+          safeExitLock();
+          document.getElementById('win-overlay').classList.remove('hidden');
+        }, 7500);
+      }
+    }
+
+    // =========================================================================
+    // 8. POSE, CAMERA & HUD
+    // =========================================================================
+    const _camDesiredPos = new THREE.Vector3();
+    const _camLook = new THREE.Vector3();
+    const _up = new THREE.Vector3(0, 1, 0);
+    let camPitch = 0.3;
+    let camDistNow = 14.5;
+
+    // ---- strain: tremble + sweat ----
+    let strain = 0;
+    const jitter = new THREE.Vector3();
+    const _headW = new THREE.Vector3();
+    const SWEAT_N = 36;
+    const sweatMat = new THREE.MeshBasicMaterial({ color: 0xdcecff, transparent: true, opacity: 0.9, fog: false, depthWrite: false });
+    const sweatGeo = new THREE.SphereGeometry(0.035, 6, 5);
+    const sweat = Array.from({ length: SWEAT_N }, () => {
+      const mesh = new THREE.Mesh(sweatGeo, sweatMat);
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, life: 0, max: 1, v: new THREE.Vector3() };
+    });
+    let sweatAcc = 0;
+    function updateSweat(dt, head, faceInfo, amount) {
+      sweatAcc += dt * (amount > 0.25 ? 10 * amount : 0);
+      while (sweatAcc >= 1) {
+        sweatAcc -= 1;
+        const d = sweat.find((q) => q.life <= 0);
+        if (!d) break;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        d.mesh.position.copy(head)
+          .addScaledVector(faceInfo.tangent, side * 0.2)
+          .add(_tmpDir.set(0, 0.04 + Math.random() * 0.14, 0))
+          .addScaledVector(faceInfo.normal, 0.04);
+        d.v.set(0, 0.5 + Math.random() * 1.1, 0)
+          .addScaledVector(faceInfo.tangent, side * (0.5 + Math.random() * 0.9))
+          .addScaledVector(faceInfo.normal, 0.1 + Math.random() * 0.5);
+        d.max = d.life = 0.55 + Math.random() * 0.35;
+        d.mesh.visible = true;
+      }
+      for (const d of sweat) {
+        if (d.life <= 0) continue;
+        d.life -= dt;
+        if (d.life <= 0) { d.mesh.visible = false; continue; }
+        d.v.y -= 9 * dt;
+        d.mesh.position.addScaledVector(d.v, dt);
+        const k = d.life / d.max;
+        d.mesh.scale.set(0.35 + 0.65 * k, (0.35 + 0.65 * k) * 1.35, 0.35 + 0.65 * k);
+      }
+    }
+
+    // ---- grip rings next to each hand ----
+    const ringEls = [document.getElementById('ring-left'), document.getElementById('ring-right')];
+    const ringFg = ringEls.map((el) => el.querySelector('.ring-fg'));
+    const _hp = new THREE.Vector3();
+    function updateRing(i, arm, latched, grip, exhausted, dx) {
+      const el = ringEls[i];
+      const show = !state.won && (latched || grip < 99.5 || exhausted);
+      if (!show) { el.style.opacity = '0'; return; }
+      arm.pivot.updateMatrixWorld(true);
+      _hp.set(0, 0.74, 0);
+      arm.pivot.localToWorld(_hp);
+      _hp.project(camera);
+      if (_hp.z > 1) { el.style.opacity = '0'; return; }
+      el.style.opacity = '1';
+      el.style.left = ((_hp.x * 0.5 + 0.5) * window.innerWidth + dx) + 'px';
+      el.style.top = ((-_hp.y * 0.5 + 0.5) * window.innerHeight - 30) + 'px';
+      ringFg[i].style.strokeDashoffset = (100.53 * (1 - grip / 100)).toFixed(2);
+      el.classList.toggle('low', grip < 30 && !exhausted);
+      el.classList.toggle('spent', exhausted);
+    }
+
+    // ---- atmosphere: blue hour at the foot of the tower, sunrise at the top ----
+    const ENV = {
+      fogA: new THREE.Color(0x7b8db8), fogB: new THREE.Color(0xb6aebd),
+      hSkyA: new THREE.Color(0x7f93c8), hSkyB: new THREE.Color(0x9aaad8),
+      hGndA: new THREE.Color(0x38405f), hGndB: new THREE.Color(0x4a4568),
+      sunA: new THREE.Color(0x9db2e8), sunB: new THREE.Color(0xffd9a6),
+      white: new THREE.Color(0xffffff), warmCloud: new THREE.Color(0xffdcb4), warmSea: new THREE.Color(0xffe6cc)
+    };
+    let dawn = 0;
+    const sstep = THREE.MathUtils.smoothstep;
+    function updateAtmosphere(dt, timeSec) {
+      if (state.won) state.winT += dt; else state.winT = 0;
+      const altNorm = THREE.MathUtils.clamp((state.pos.y - 0.86) / SUMMIT_Y, 0, 1);
+      const win = state.won ? sstep(state.winT, 0.3, 5.0) : 0;
+      dawn += (sstep(altNorm, 0.2, 1.0) - dawn) * Math.min(1, dt * 1.2);
+      const p = dawn;
+
+      skyUniforms.uP.value = p;
+      skyUniforms.uGlow.value = p * p * 0.6 + win;
+      const e = THREE.MathUtils.lerp(-0.07, 0.10, p) + 0.14 * win;
+      sunDirNow.set(SUN_FLAT.x * Math.cos(e), Math.sin(e), SUN_FLAT.z * Math.cos(e));
+      skyUniforms.uSun.value.copy(sunDirNow);
+
+      scene.fog.color.copy(ENV.fogA).lerp(ENV.fogB, p);
+      hemiLight.color.copy(ENV.hSkyA).lerp(ENV.hSkyB, p);
+      hemiLight.groundColor.copy(ENV.hGndA).lerp(ENV.hGndB, p);
+      hemiLight.intensity = 0.95 + 0.1 * p;
+      dirLight.color.copy(ENV.sunA).lerp(ENV.sunB, sstep(p, 0.2, 0.9));
+      dirLight.intensity = 0.18 + 0.9 * Math.pow(p, 1.3) + 0.35 * win;
+      depthFade.uFadeColor.value.copy(scene.fog.color).lerp(ENV.white, 0.12);
+
+      starsA.material.opacity = (1 - p * 0.92) * (0.7 + 0.3 * Math.sin(timeSec * 1.9));
+      starsB.material.opacity = (1 - p * 0.92) * (0.75 + 0.25 * Math.sin(timeSec * 1.3 + 1.7));
+      for (const m of cloudMats) m.color.copy(ENV.white).lerp(ENV.warmCloud, p);
+      if (seaMat) seaMat.color.copy(ENV.white).lerp(ENV.warmSea, p);
+
+      sunGlow.material.opacity = Math.min(1, 0.12 + 0.7 * p + 0.2 * win);
+      const sg = 560 * (1 + 0.6 * win);
+      sunGlow.scale.set(sg, sg, 1);
+    }
+
+    const _finDir = new THREE.Vector3();
+    const _sunLook = new THREE.Vector3();
+    const _tmpDir = new THREE.Vector3();
+    const _armDir = new THREE.Vector3();
+    const _lSh = new THREE.Vector3();
+    const _rSh = new THREE.Vector3();
+    // x along the face tangent, y up, z toward the tower
+    function faceDir(faceInfo, x, y, z) {
+      return _tmpDir.set(0, y, 0).addScaledVector(faceInfo.tangent, x).addScaledVector(faceInfo.normal, -z).normalize();
+    }
+
+    function poseArm(arm, side, latched, anchor, keyHeld, airborne, shoulderPos, faceInfo) {
+      if (latched) {
+        const dir = _armDir.subVectors(anchor, shoulderPos);
+        const dist = dir.length();
+        arm.pivot.quaternion.setFromUnitVectors(_up, dir.normalize());
+        arm.pivot.scale.y = THREE.MathUtils.clamp(dist / ARM_VISUAL_LENGTH, 0.5, 1.6);
+      } else {
+        let d;
+        if (keyHeld)       d = faceDir(faceInfo, side * 0.15, 0.8, 0.6);     // reaching for a bar
+        else if (airborne) d = faceDir(faceInfo, side * 0.65, 0.8, 0.1);     // arms up and out in the air
+        else               d = faceDir(faceInfo, side * 0.12, -0.85, -0.2);  // relaxed
+        arm.pivot.quaternion.setFromUnitVectors(_up, d);
+        arm.pivot.scale.y = 1;
+      }
+    }
+
+    // Slow, soft aviation-light pulse
+    function updateTowerLights(t) {
+      for (const L of towerLights) {
+        const a = 0.5 + 0.5 * Math.sin((t + L.phase) * Math.PI * 2 / 2.6);
+        const i = 0.12 + 0.88 * a * a * a;
+        L.glow.material.opacity = 0.2 + 0.8 * i;
+        const s = L.size * (0.55 + 0.6 * i);
+        L.glow.scale.set(s, s, 1);
+        L.core.material.color.setRGB(1.0, 0.25 + 0.15 * i, 0.2 + 0.1 * i).multiplyScalar(0.55 + 0.45 * i);
+        if (L.pl) L.pl.intensity = 0.2 + 2.2 * i;
+      }
+    }
+
+    const restBox = document.getElementById('rest-status-box');
+    const restTitle = document.getElementById('rest-title');
+    const restSub = document.getElementById('rest-subtitle');
+    const altText = document.getElementById('altitude-text');
+    const chipEls = [document.getElementById('hand-left'), document.getElementById('hand-right')];
+    const chipState = ['', ''];
+    function updateChip(i, keyHeld, latched, exhausted) {
+      const s = exhausted ? 'spent' : latched ? 'on' : keyHeld ? 'reach' : '';
+      if (s !== chipState[i]) { chipState[i] = s; chipEls[i].className = 'hand-chip' + (s ? ' ' + s : ''); }
+    }
+    const altBar = document.getElementById('altitude-bar');
+    const vignetteEl = document.getElementById('vignette');
+    let lastAltStr = '', lastBarStr = '', lastRest = '', lastVig = -1;
+    const REST_TEXT = {
+      rest:    ['Resting', 'Standing on the deck, catching your breath'],
+      lockoff: ['Pulling up', 'Grip is draining'],
+      hang:    ['Hanging', 'Arms straight, grip recovering'],
+      fall:    ['Nothing held', 'Hold A or D near a bar to grab on']
+    };
+
+    // ---- grab-target glow: shows which bar a free hand would take if you pressed its key ----
+    function makeTargetGlow() {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: 0xffe6c4, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false
+      }));
+      s.scale.set(0.62, 0.62, 1);
+      s.renderOrder = 6;
+      s.visible = false;
+      scene.add(s);
+      return s;
+    }
+    const targetGlows = [makeTargetGlow(), makeTargetGlow()];
+    const _tgtPt = [new THREE.Vector3(), new THREE.Vector3()];
+    const _tgtSh = new THREE.Vector3();
+    function updateTargetGlow(i, side, active, faceInfo, dt, timeSec) {
+      const g = targetGlows[i];
+      let want = 0;
+      if (active) {
+        _tgtSh.copy(state.pos).addScaledVector(faceInfo.tangent, side * SHOULDER_DX); _tgtSh.y += SHOULDER_DY;
+        if (findBestGrabPoint(_tgtSh, _tgtPt[i])) {
+          want = 0.5 + 0.12 * Math.sin(timeSec * 5);
+          g.position.copy(_tgtPt[i]);
+        }
+      }
+      const o = g.material.opacity + (want - g.material.opacity) * Math.min(1, dt * 14);
+      g.material.opacity = o;
+      g.visible = o > 0.02;
+    }
+
+    // ---- landing dust + camera bump ----
+    const DUST_N = 14;
+    const dustGeo = new THREE.SphereGeometry(0.16, 8, 6);
+    const dust = Array.from({ length: DUST_N }, () => {
+      const mesh = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({ color: 0xcfc6dc, transparent: true, opacity: 0, depthWrite: false }));
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, life: 0, max: 1, v: new THREE.Vector3() };
+    });
+    let camKick = 0;
+    function spawnDust(faceInfo, impact) {
+      const n = Math.min(DUST_N, 6 + Math.floor(impact));
+      let used = 0;
+      for (const d of dust) {
+        if (used >= n) break;
+        if (d.life > 0) continue;
+        const a = (used / n) * Math.PI * 2 + Math.random() * 0.5;
+        used++;
+        d.mesh.position.set(state.pos.x, state.pos.y - 0.8, state.pos.z);
+        d.v.set(0, 0.15 + Math.random() * 0.35, 0)
+          .addScaledVector(faceInfo.tangent, Math.cos(a) * (0.8 + Math.random() * 0.8))
+          .addScaledVector(faceInfo.normal, Math.sin(a) * (0.4 + Math.random() * 0.5));
+        d.max = d.life = 0.55 + Math.random() * 0.3;
+        d.mesh.visible = true;
+      }
+    }
+    function updateDust(dt) {
+      for (const d of dust) {
+        if (d.life <= 0) continue;
+        d.life -= dt;
+        if (d.life <= 0) { d.mesh.visible = false; continue; }
+        d.mesh.position.addScaledVector(d.v, dt);
+        d.v.multiplyScalar(Math.exp(-3 * dt));
+        const k = 1 - d.life / d.max;
+        d.mesh.scale.setScalar(0.5 + k * 1.6);
+        d.mesh.material.opacity = 0.38 * (1 - k) * (1 - k);
+      }
+    }
+
+    let tensionS = 0;
+
+    function updateVisualsAndCamera(timeSec, dt) {
+      updateAtmosphere(dt, timeSec);
+      const faceInfo = getFaceOrientation(state.currentFace);
+      const live = started && !paused && !state.won;
+
+      // Strain: pulling with the body above the hands makes you tremble (more so as grip fades)
+      let strainTarget = 0;
+      if (state.prevHands > 0 && !state.isResting && state.pulling) {
+        const g = Math.min(state.leftLatched ? state.leftGrip : 100, state.rightLatched ? state.rightGrip : 100);
+        strainTarget = 0.55 + 0.45 * (1 - g / 100);
+      }
+      strain += (strainTarget - strain) * Math.min(1, dt * 6);
+      const jA = 0.016 * strain;
+      jitter.set(Math.sin(timeSec * 58) * jA, Math.sin(timeSec * 47 + 2) * jA * 0.7, Math.sin(timeSec * 41 + 4) * jA * 0.5);
+      climberGroup.position.copy(state.pos).add(jitter);
+      bodyVisual.rotation.y = faceInfo.yaw;
+      bodyVisual.rotation.z = state.bodyLeanAngle;
+      bodyVisual.rotation.x = state.isResting ? 0.18 : 0.05;
+      headGroup.rotation.x = -0.28;
+      headGroup.rotation.z = Math.sin(timeSec * 63) * 0.05 * strain;
+
+      // Legs hang and sway gently when not standing
+      const grounded = state.leftFootGrounded || state.rightFootGrounded;
+      const sway = grounded ? 0 : Math.sin(timeSec * 1.5) * 0.07;
+      leftLegPivot.rotation.x = sway;
+      rightLegPivot.rotation.x = -sway;
+
+      // Long hair streams upward and fans out when falling
+      const airborneFree = !grounded && !state.leftLatched && !state.rightLatched;
+      const hairTarget = airborneFree ? THREE.MathUtils.clamp(-state.vy / 9, 0, 1) : 0;
+      hairLift += (hairTarget - hairLift) * Math.min(1, dt * 7);
+      for (const h of hairStrands) {
+        h.piv.rotation.x = -0.1 - hairLift * Math.PI * 0.78 + Math.sin(timeSec * 1.7 + h.k * 0.8) * 0.05 * (1 - hairLift * 0.5);
+        h.piv.rotation.z = h.k * (0.05 + 0.3 * hairLift);
+      }
+
+      _lSh.copy(state.pos).addScaledVector(faceInfo.tangent, -SHOULDER_DX).add(jitter); _lSh.y += SHOULDER_DY;
+      _rSh.copy(state.pos).addScaledVector(faceInfo.tangent,  SHOULDER_DX).add(jitter); _rSh.y += SHOULDER_DY;
+      leftArm.pivot.position.copy(_lSh);
+      rightArm.pivot.position.copy(_rSh);
+      poseArm(leftArm, -1, state.leftLatched, state.leftAnchor, keys.KeyA, airborneFree, _lSh, faceInfo);
+      poseArm(rightArm, 1, state.rightLatched, state.rightAnchor, keys.KeyD, airborneFree, _rSh, faceInfo);
+
+      climberGroup.updateMatrixWorld(true);
+      headGroup.getWorldPosition(_headW);
+      updateSweat(dt, _headW, faceInfo, strain);
+      depthFade.uFaceNormal.value.lerp(faceInfo.normal, Math.min(1, dt * 6)).normalize();
+
+      updateTowerLights(timeSec);
+
+      // Which bar each free hand would take
+      updateTargetGlow(0, -1, live && !state.leftLatched  && !state.leftExhausted  && state.leftGrip  > 0, faceInfo, dt, timeSec);
+      updateTargetGlow(1,  1, live && !state.rightLatched && !state.rightExhausted && state.rightGrip > 0, faceInfo, dt, timeSec);
+
+      // Hard landing: dust, a small camera bump, a thud
+      if (state.landImpact > 0) {
+        spawnDust(faceInfo, state.landImpact);
+        camKick = Math.min(0.4, state.landImpact * 0.03);
+        Sfx.land(state.landImpact);
+        buzz(Math.min(40, 10 + Math.floor(state.landImpact * 2)));
+        state.landImpact = 0;
+      }
+      updateDust(dt);
+      camKick *= Math.exp(-9 * dt);
+
+      // Low grip: the edges of the screen close in, pulsing faintly. Nothing else on the HUD.
+      let tension = 0;
+      if (live) {
+        const minGrip = Math.min(state.leftLatched ? state.leftGrip : 100, state.rightLatched ? state.rightGrip : 100);
+        tension = Math.max(0, (38 - minGrip) / 38);
+        if ((state.leftExhausted || state.rightExhausted) && !grounded) tension = Math.max(tension, 0.7);
+      }
+      tensionS += (tension - tensionS) * Math.min(1, dt * 4);
+      const pulse = tensionS > 0.35 ? 0.85 + 0.15 * Math.sin(timeSec * (5 + 4 * tensionS)) : 1;
+      const vig = Math.min(0.95, tensionS * pulse);
+      if (Math.abs(vig - lastVig) > 0.01) { vignetteEl.style.opacity = vig.toFixed(2); lastVig = vig; }
+
+      const altNorm = THREE.MathUtils.clamp((state.pos.y - 0.86) / SUMMIT_Y, 0, 1);
+      Sfx.update(timeSec, dt, altNorm, strain, tensionS);
+
+      // Light follows the climber so shadows stay sharp where it matters
+      const ty = Math.max(8, state.pos.y);
+      dirLight.target.position.set(0, ty, 0);
+      dirLight.target.updateMatrixWorld();
+      dirLight.position.set(-24, ty + 38, 28);
+
+      // ---- camera: looks up so a red tower light is always in view ----------
+      camDistNow += ((camera.aspect < 0.9 ? 12.5 : 14.5) - camDistNow) * Math.min(1, dt * 3);   // a little closer on a tall screen
+      const camDist = camDistNow;
+      _camDesiredPos.set(
+        state.pos.x + faceInfo.normal.x * camDist + faceInfo.tangent.x * 1.8,
+        state.pos.y + 0.4 - camKick,
+        state.pos.z + faceInfo.normal.z * camDist + faceInfo.tangent.z * 1.8);
+      camera.position.lerp(_camDesiredPos, Math.min(1, dt * 8));
+
+      // Nearest red light that is still above the climber
+      let L = towerLights[towerLights.length - 1];
+      for (const cand of towerLights) { if (cand.y > state.pos.y + 2) { L = cand; break; } }
+
+      const dx = state.pos.x - camera.position.x;
+      const dz = state.pos.z - camera.position.z;
+      const hd = Math.max(0.01, Math.hypot(dx, dz));
+      const hdLight = Math.max(0.01, Math.hypot(camera.position.x, camera.position.z));
+
+      const thLight = Math.atan2(L.y - camera.position.y, hdLight);
+      const thClimber = Math.atan2(state.pos.y + 0.2 - camera.position.y, hd);
+      const wantTop = thLight - Math.atan(0.9 * tanHalf);        // light near the top edge
+      const maxClimber = thClimber + Math.atan(0.64 * tanHalf);    // climber stays in the lower part
+      const targetPitch = THREE.MathUtils.clamp(Math.min(wantTop, maxClimber), 0.36, 1.2);
+      camPitch += (targetPitch - camPitch) * Math.min(1, dt * 2.5);
+
+      const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+      _camLook.set(camera.position.x + (dx / hd) * cp * 10, camera.position.y + sp * 10, camera.position.z + (dz / hd) * cp * 10);
+      if (state.won) {                                   // finale: turn toward the rising sun
+        const wB = sstep(state.winT, 0.4, 3.6);
+        _sunLook.copy(sunDirNow); _sunLook.y -= 0.12;
+        _finDir.subVectors(_camLook, camera.position).normalize().lerp(_sunLook.normalize(), wB).normalize();
+        _camLook.copy(camera.position).addScaledVector(_finDir, 10);
+      }
+      camera.lookAt(_camLook);
+
+      // Sky follows the camera; sun glow sits low on the horizon
+      skyDome.position.copy(camera.position);
+      stars.position.copy(camera.position);
+      sunGlow.position.copy(camera.position).addScaledVector(sunDirNow, 1000);
+
+      // ---- HUD (touch the DOM only when something changed) ----
+      const altitude = Math.max(0, Math.min(SUMMIT_Y, state.pos.y - 0.86));
+      const altStr = `${altitude.toFixed(1)}m`;
+      if (altStr !== lastAltStr) { altText.textContent = altStr; lastAltStr = altStr; }
+      const barStr = `${((altitude / SUMMIT_Y) * 100).toFixed(1)}%`;
+      if (barStr !== lastBarStr) { altBar.style.width = barStr; lastBarStr = barStr; }
+
+      const restKey = state.isResting ? 'rest' : state.prevHands > 0 ? (state.pulling ? 'lockoff' : 'hang') : 'fall';
+      if (restKey !== lastRest) {
+        lastRest = restKey;
+        restBox.dataset.state = restKey;
+        restTitle.textContent = REST_TEXT[restKey][0];
+        restSub.textContent = REST_TEXT[restKey][1];
+      }
+
+      camera.updateMatrixWorld();
+      updateRing(0, leftArm,  state.leftLatched,  state.leftGrip,  state.leftExhausted,  -34);
+      updateRing(1, rightArm, state.rightLatched, state.rightGrip, state.rightExhausted,  34);
+      if (IS_TOUCH) {
+        updateChip(0, keys.KeyA, state.leftLatched, state.leftExhausted);
+        updateChip(1, keys.KeyD, state.rightLatched, state.rightExhausted);
+      }
+    }
+
+    // =========================================================================
+    // 9. GAME LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    const FIXED_DT = 1 / 120;   // physics runs at a fixed rate so the feel is the same at 30 or 144 fps
+    let physAcc = 0;
+    let perfAvg = 16.7, perfCool = 3000;   // smoothed frame time (ms); cool-down before the next resolution step
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawMs = now - lastTime;
+      const frameDt = Math.min(0.06, rawMs / 1000);
+      lastTime = now;
+
+      // If frames are slow, quietly lower the render resolution a step at a time (never raised again)
+      if (started && !paused) {
+        perfAvg += (Math.min(rawMs, 100) - perfAvg) * 0.05;
+        perfCool -= rawMs;
+        if (perfCool <= 0 && perfAvg > 26 && pixelRatio > 0.8) {
+          pixelRatio = Math.max(0.8, pixelRatio - 0.15);
+          renderer.setPixelRatio(pixelRatio);
+          perfCool = 2000; perfAvg = 16.7;
+        }
+      }
+
+      if (started && !paused) {
+        physAcc += frameDt;
+        let n = Math.floor(physAcc / FIXED_DT);
+        if (n > 0) {
+          physAcc -= n * FIXED_DT;
+          if (n > 8) n = 8;
+          const mx = mouseDX / n, my = mouseDY / n;     // this frame's mouse movement, shared over the steps
+          mouseDX = 0; mouseDY = 0;
+          for (let i = 0; i < n; i++) updateClimberPhysics(FIXED_DT, mx, my);
+        }
+      }
+      updateVisualsAndCamera(now / 1000, paused ? 0 : frameDt);
+      if (!contextLost) renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+    window.onload = function () { animate(performance.now()); };
+  </script>
+</body>
+</html>
