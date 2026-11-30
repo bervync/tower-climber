@@ -76,7 +76,7 @@
     .legend b { font-weight: 600; }
 
     /* ---------- grip rings (one per hand) ---------- */
-    .ring { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; z-index: 9; pointer-events: none;
+    .ring { position: absolute; left: 0; top: 0; will-change: transform; width: 42px; height: 42px; margin: -21px 0 0 -21px; z-index: 9; pointer-events: none;
       opacity: 0; transition: opacity .35s; display: flex; align-items: center; justify-content: center; }
     .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
     .ring-bg { fill: rgba(24, 30, 58, .38); stroke: rgba(255,255,255,.16); stroke-width: 4; }
@@ -90,9 +90,8 @@
     .overlay { position: absolute; inset: 0; display: flex; justify-content: center; padding: 16px; overflow-y: auto; }
     .overlay > .card { margin: auto; }
     #start-overlay { z-index: 20; cursor: pointer; background: rgba(34, 40, 78, .52); backdrop-filter: blur(6px); }
-    #win-overlay { z-index: 30; background: rgba(34, 40, 78, .58); backdrop-filter: blur(6px); }
-    #pause-overlay { z-index: 25; background: rgba(34, 40, 78, .52); backdrop-filter: blur(6px); }
-    #win-overlay.hidden, #start-overlay.hidden, #pause-overlay.hidden { display: none; }
+        #pause-overlay { z-index: 25; background: rgba(34, 40, 78, .52); backdrop-filter: blur(6px); }
+    #start-overlay.hidden, #pause-overlay.hidden { display: none; }
     #vignette { position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
       background: radial-gradient(ellipse at center, rgba(20,16,44,0) 40%, rgba(22,14,42,.78) 100%); }
     .card {
@@ -135,12 +134,23 @@
       background: rgba(30,36,66,.34); border: 1.5px solid rgba(255,255,255,.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       transition: background .2s, border-color .2s, color .2s, transform .2s; }
     body.touch .hand-chip { display: flex; }
+    #stick { position: absolute; left: 0; top: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .15s; }
+    #stick.on { opacity: 1; }
+    .stick-base { position: absolute; left: 0; top: 0; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,.26); background: rgba(255,255,255,.05); will-change: transform; }
+    .stick-knob { position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
+      background: rgba(255,255,255,.34); border: 1.5px solid rgba(255,255,255,.5); will-change: transform; }
     #hand-left { left: calc(18px + env(safe-area-inset-left)); }
     #hand-right { right: calc(18px + env(safe-area-inset-right)); }
     .hand-chip.on { background: rgba(159,197,174,.58); border-color: rgba(205,238,218,.8); color: #10281d; transform: scale(1.08); }
     .hand-chip.reach { border-style: dashed; border-color: rgba(230,189,146,.85); color: #f0d6b8; }
     .hand-chip.spent { background: rgba(213,143,164,.5); border-color: rgba(240,180,198,.8); color: #3a1424; }
     body.touch .legend { max-width: calc(100% - 190px); }
+    /* blurring the live 3D view behind HUD panels every frame is very slow on phones: use plain translucent panels */
+    body.touch .panel, body.touch .btn-soft, body.touch .hand-chip, body.touch .overlay { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    body.touch .panel, body.touch .btn-soft { background: rgba(30, 36, 66, .62); }
+    body.touch .hand-chip { background: rgba(30, 36, 66, .5); }
+    body.touch #start-overlay, body.touch #pause-overlay { background: rgba(34, 40, 78, .72); }
 
     @media (max-width: 720px) {
       .hud-top { gap: 8px; }
@@ -167,6 +177,19 @@
     .stat .k { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #8a7a93; }
     .stat .v { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 32px; font-weight: 600; line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
     .stat .p { font-size: 11.5px; color: #6b7294; margin-top: 2px; }
+    /* minimal HUD: no words in the top bar, just numbers and a state dot */
+    #rest-title, #rest-subtitle, .alt-panel .label, .alt-sub { display: none; }
+    #rest-status-box { padding: 11px 12px; }
+    .alt-track { width: 70px; }
+    body.debug .alt-value::after { content: ' debug'; font: 500 10px 'Inter', sans-serif; letter-spacing: .14em; color: #e6bd92; }
+    #summit-hud { position: absolute; z-index: 12; top: calc(66px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none;
+      opacity: 0; transition: opacity 2.5s 3s; color: rgba(236,238,252,.84); text-shadow: 0 1px 8px rgba(8,12,40,.75); font: 500 15px 'Inter', sans-serif; letter-spacing: .08em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    body.summit #summit-hud { opacity: 1; }
+    body.summit .alt-panel, body.summit #rest-status-box { opacity: 0; transition: opacity 1s; }
+    .sm-dot { margin: 0 12px; opacity: .5; }
+    .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 7px; stroke: #fff; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    #sm-verdict { display: none; } #sm-verdict-unused { font: italic 500 15px 'Cormorant Garamond', Georgia, serif; margin-top: 3px; opacity: .8; }
+    .sm-again { pointer-events: auto; cursor: pointer; margin-top: 8px; background: none; border: none; color: rgba(236,238,252,.7); font: 500 10.5px 'Inter', sans-serif; letter-spacing: .16em; font-size: 17px; }
     .verdict { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 21px; color: #3b4268; margin: 0 0 20px; }
   </style>
 </head>
@@ -194,10 +217,11 @@
     <div id="vignette"></div>
 
     <!-- Grip rings that follow each hand -->
-    <div id="ring-left" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>A</span></div>
-    <div id="hand-left" class="hand-chip">Left</div>
-    <div id="hand-right" class="hand-chip">Right</div>
-    <div id="ring-right" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>D</span></div>
+    <div id="ring-left" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>L</span></div>
+    <div id="stick"><div class="stick-base"></div><div class="stick-knob"></div></div>
+    <div id="hand-left" class="hand-chip">L</div>
+    <div id="hand-right" class="hand-chip">R</div>
+    <div id="ring-right" class="ring"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="16"/><circle class="ring-fg" cx="20" cy="20" r="16" transform="rotate(-90 20 20)"/></svg><span>R</span></div>
 
     <!-- Top HUD -->
     <div class="hud-top">
@@ -213,7 +237,7 @@
         <span id="rest-dot"></span>
         <div>
           <div id="rest-title">Feet Airborne</div>
-          <div id="rest-subtitle">Stand on a platform &amp; hold A + D to rest</div>
+          <div id="rest-subtitle">Grab with both hands on a deck to rest</div>
         </div>
       </div>
 
@@ -226,42 +250,31 @@
     <!-- Bottom HUD -->
     <div class="hud-bottom">
       <div id="legend" class="panel legend">
-        <span class="desk-only"><b>Hold A / D</b> grab with left / right hand</span>
-        <span class="desk-only"><b>Mouse</b> move slowly within arm's reach</span>
-        <span class="desk-only"><b>Let go mid-swing</b> to hop, then grab again</span>
-        <span class="desk-only"><b>Esc</b> pause</span>
-        <span class="touch-only"><b>Tap</b> left / right to grab</span>
-        <span class="touch-only"><b>Drag</b> to move</span>
-        <span class="touch-only"><b>Flick</b> to let go and hop</span>
+        <span class="desk-only"><b>A / D</b> grab · <b>Mouse</b> move · <b>Esc</b> pause</span>
+        <span class="touch-only"><b>Tap</b> L / R grab · <b>Drag</b> move · <b>Flick</b> jump</span>
       </div>
     </div>
 
     <!-- Start overlay -->
     <div id="start-overlay" class="overlay">
       <div class="card">
-        <div class="eyebrow">Before sunrise</div>
+        <div class="eyebrow">Night, before the dawn</div>
         <h1>The Long Climb</h1>
-        <p class="desk-only">Blue hour. A quiet tower. Hold <strong>A</strong> and <strong>D</strong> to grip with each hand, and let the mouse draw your body upward — only as far as your arms allow.</p>
-        <p class="touch-only">Blue hour. A quiet tower. Tap the <strong>left</strong> or <strong>right</strong> side of the screen to grip with that hand, and drag to draw your body upward — only as far as your arms allow.</p>
+        <p class="desk-only">Hold <strong>A</strong> and <strong>D</strong> to grip, and draw your body up with the mouse.</p>
+        <p class="touch-only">Tap the <strong>left</strong> or <strong>right</strong> side to grip, and drag to draw your body up.</p>
         <div class="howto desk-only">
-          <div><span>Hold A / D</span><span>left / right hand grabs a nearby bar</span></div>
-          <div><span>Mouse</span><span>pull up, down and sideways (slowly)</span></div>
-          <div><span>Hang, flick, release</span><span>swing on your arms, let go to hop</span></div>
-          <div><span>Hang below your hands</span><span>grip stamina recovers</span></div>
-          <div><span>Body above your hands</span><span>grip drains; a spent hand lets go</span></div>
-          <div><span>Hands not gripping</span><span>grip stamina recharges</span></div>
-          <div><span>Esc</span><span>pause (sound on / off there)</span></div>
+          <div><span>A / D</span><span>left / right hand</span></div>
+          <div><span>Mouse</span><span>pull, slowly</span></div>
+          <div><span>Body above hands</span><span>grip drains</span></div>
         </div>
         <div class="howto touch-only">
-          <div><span>Tap left / right</span><span>grab, or let go, with that hand</span></div>
-          <div><span>Drag</span><span>pull your body up, down, sideways</span></div>
-          <div><span>Flick</span><span>let go and hop; flick on a deck to jump</span></div>
-          <div><span>Hang below your hands</span><span>grip stamina recovers</span></div>
-          <div><span>Body above your hands</span><span>grip drains; a spent hand lets go</span></div>
-          <div><span>Pause</span><span>button at the top of the screen</span></div>
+          <div><span>Tap L / R</span><span>grab or let go</span></div>
+          <div><span>Drag, hold</span><span>keep moving</span></div>
+          <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 9 · 30 Nov</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 26 · 30 Nov</div>
+        <div id="debug-btn" style="margin-top:8px;font-size:10px;letter-spacing:.14em;color:#8f87a6;cursor:pointer;text-decoration:underline">debug · fly</div>
       </div>
     </div>
 
@@ -280,19 +293,13 @@
       </div>
     </div>
 
-    <!-- Summit banner -->
-    <div id="win-overlay" class="overlay hidden">
-      <div class="card">
-        <div class="eyebrow">Summit</div>
-        <h2>The light is yours</h2>
-        <p id="win-time-text">You reached the top of the tower.</p>
-        <div class="stats">
-          <div class="stat"><div class="k">Moves</div><div class="v" id="win-moves">0</div><div class="p" id="win-moves-par"></div></div>
-          <div class="stat"><div class="k">Time</div><div class="v" id="win-time">0:00</div><div class="p" id="win-time-par"></div></div>
-        </div>
-        <div class="verdict" id="win-verdict"></div>
-        <button id="play-again-btn" class="btn-main">Climb again</button>
-      </div>
+    <!-- Summit: quiet stats, the view stays free -->
+    <div id="summit-hud">
+      <div class="sm-row"><svg class="ic" viewBox="0 0 16 16"><path d="M4 8V4.5a1 1 0 0 1 2 0V7.5M6 7V3.5a1 1 0 0 1 2 0V7M8 7V4a1 1 0 0 1 2 0v4M10 8V5.5a1 1 0 0 1 2 0V10c0 2.5-1.7 4-4 4s-3.6-1.2-4.4-2.8L2.4 8.9a1 1 0 0 1 1.7-1"/></svg><span id="sm-moves"></span><span class="sm-dot">·</span><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.5"/></svg><span id="sm-time"></span></div>
+      <div id="sm-verdict"></div>
+      <button id="play-again-btn" class="sm-again" title="Climb again">&#8635;</button>
+    </div>
+  </div>
     </div>
   </div>
 
@@ -335,7 +342,7 @@
     // =========================================================================
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, LOW ? 1.75 : 1.5);   // lowered automatically if the frame rate drops
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);   // lowered automatically if the frame rate drops
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = !LOW;
@@ -345,15 +352,23 @@
     canvas.addEventListener('webglcontextrestored', () => { contextLost = false; });
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.3;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(PAL.fog);
     scene.fog = new THREE.FogExp2(PAL.fog, 0.0036);
 
-    const FOV = 72;
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    let FOV = 76;
+    let tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const camera = new THREE.PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.1, 1900);
+    // A close camera with a wide lens: strong perspective up the tower, so the climber feels life-size, not miniature.
+    function setLens() {
+      FOV = camera.aspect < 0.9 ? 82 : 76;          // a tall phone screen gets a slightly wider lens
+      camera.fov = FOV;
+      tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      camera.updateProjectionMatrix();
+    }
+    setLens();
 
     const hemiLight = new THREE.HemisphereLight(PAL.hemiSky, PAL.hemiGround, 1.0);
     scene.add(hemiLight);
@@ -619,8 +634,9 @@
     const skyUniforms = {
       uP: { value: 0 }, uGlow: { value: 0 },
       uSun: { value: new THREE.Vector3(-0.75, -0.07, -0.65).normalize() },
-      a0: C(0x7487b8), a1: C(0x7d93c6), a2: C(0x5b73b3), a3: C(0x3f5a9c), a4: C(0x24397a),   // blue hour
-      b0: C(0xf0c690), b1: C(0xe2bc9c), b2: C(0xa9a6cf), b3: C(0x6f90d0), b4: C(0x3a66b4)    // sunrise
+      a0: C(0x35498c), a1: C(0x2a3e82), a2: C(0x1e3070), a3: C(0x15265e), a4: C(0x0e1b48),   // bright night
+      b0: C(0xf2a070), b1: C(0x9c76ab), b2: C(0x2c48a8), b3: C(0x1b3aa2), b4: C(0x0d2588),   // blue hour (warm only toward the sun)
+      c0: C(0x28409a), c1: C(0x1f3796)                                                       // blue-hour horizon away from the sun
     };
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(SKY_R, 32, 24),
@@ -634,7 +650,7 @@
           }`,
         fragmentShader: `
           uniform float uP; uniform float uGlow; uniform vec3 uSun;
-          uniform vec3 a0, a1, a2, a3, a4, b0, b1, b2, b3, b4;
+          uniform vec3 a0, a1, a2, a3, a4, b0, b1, b2, b3, b4, c0, c1;
           varying vec3 vDir;
           vec3 grad(float y, vec3 h0, vec3 h1, vec3 h2, vec3 h3, vec3 h4) {
             vec3 c = mix(h0, h1, smoothstep(0.0, 0.10, y));
@@ -648,11 +664,11 @@
             vec3 sunN = normalize(uSun);
             vec3 sf = normalize(vec3(sunN.x, 0.0, sunN.z));
             vec3 df = normalize(vec3(d.x, 0.0, d.z) + vec3(1e-4));
-            float az = pow(max(dot(df, sf), 0.0), 2.0);
-            float w = uP * mix(0.3, 1.0, az);
-            vec3 col = mix(grad(d.y, a0, a1, a2, a3, a4), grad(d.y, b0, b1, b2, b3, b4), w);
+            float az = pow(max(dot(df, sf), 0.0), 1.6);
+            vec3 hb0 = mix(c0, b0, az), hb1 = mix(c1, b1, az);
+            vec3 col = mix(grad(d.y, a0, a1, a2, a3, a4), grad(d.y, hb0, hb1, b2, b3, b4), uP);
             float ang = acos(clamp(dot(d, sunN), -1.0, 1.0));
-            col += vec3(1.0, 0.72, 0.42) * exp(-ang * ang / 0.08) * uGlow * 0.55;
+            col += vec3(1.0, 0.5, 0.18) * exp(-ang * ang / 0.08) * uGlow * 0.55;
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -680,14 +696,14 @@
       pts.renderOrder = -2;
       return pts;
     }
-    const starsA = makeStars(300, 1.7);
-    const starsB = makeStars(80, 3.0);
+    const starsA = makeStars(650, 1.7);
+    const starsB = makeStars(110, 2.8);
     const stars = new THREE.Group();
     stars.add(starsA, starsB);
     scene.add(stars);
 
     const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: sunTex, color: 0xffdcb0, transparent: true, opacity: 0.75,
+      map: sunTex, color: 0xff9a50, transparent: true, opacity: 0.75,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false
     }));
     sunGlow.scale.set(560, 560, 1);
@@ -698,6 +714,73 @@
     const sunDirNow = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
     const SUN_AZ = Math.atan2(SUN_DIR.z, SUN_DIR.x);   // the ridge dips here so the sun rises through a pass
 
+    function makeSoftTexture(core) {
+      const S = 128, h = S / 2;
+      const [c, g] = newCanvas(S, S);
+      const grd = g.createRadialGradient(h, h, 0, h, h, h);
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(core, 'rgba(255,255,255,0.95)');
+      grd.addColorStop(Math.min(0.99, core + 0.14), 'rgba(255,255,255,0)');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, S, S);
+      return canvasTex(c, { repeat: false });
+    }
+    const discTex = makeSoftTexture(0.3), haloTex = makeSoftTexture(0.04);
+    function glowSprite(tex, color, size) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      sp.scale.set(size, size, 1); sp.renderOrder = -1; scene.add(sp); return sp;
+    }
+    const sunCore = glowSprite(discTex, 0xffa042, 150);      // the sun's disc, rises as you climb
+    const MOON_DIR = new THREE.Vector3(0.55, 0.6, 0.45).normalize();
+    const moonCore = glowSprite(discTex, 0xe8efff, 105);
+    const moonHalo = glowSprite(haloTex, 0x8fa8ff, 420);
+
+    // A few distant birds: one instanced draw, orbiting the tower, wings flapped in the vertex shader.
+    const BIRD_N = 22;            // 16 far + 6 nearer
+    const birdGeo = new THREE.InstancedBufferGeometry();
+    birdGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      0, 0, 0.5,  -1.4, 0, -0.1,  0, 0, -0.4,
+      0, 0, 0.5,   1.4, 0, -0.1,  0, 0, -0.4]), 3));
+    {
+      const orb = new Float32Array(BIRD_N * 4), cy = new Float32Array(BIRD_N * 3);
+      for (let i = 0; i < BIRD_N; i++) {
+        const near = i >= 16;
+        orb[i * 4] = near ? 60 + rand() * 90 : 220 + rand() * 380;   // radius
+        orb[i * 4 + 1] = rand() * Math.PI * 2;                  // start angle
+        orb[i * 4 + 2] = (0.03 + rand() * 0.04) * (rand() < 0.5 ? -1 : 1) * (300 / orb[i * 4]);   // angular speed
+        orb[i * 4 + 3] = rand() * 6.28;                         // phase
+        cy[i * 3] = near ? 35 + rand() * 60 : 30 + rand() * 140; cy[i * 3 + 1] = 3 + rand() * 8; cy[i * 3 + 2] = near ? 1.9 : 1.7;
+      }
+      birdGeo.setAttribute('aOrb', new THREE.InstancedBufferAttribute(orb, 4));
+      birdGeo.setAttribute('aCY', new THREE.InstancedBufferAttribute(cy, 3));
+      birdGeo.instanceCount = BIRD_N;
+    }
+    const birdMat = new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uCol: { value: new THREE.Color(0x141a3c) } },
+      side: THREE.DoubleSide, fog: false,
+      vertexShader: `
+        uniform float uT; attribute vec4 aOrb; attribute vec3 aCY;
+        void main() {
+          float a = aOrb.y + uT * aOrb.z;
+          vec3 c = vec3(cos(a) * aOrb.x, aCY.x + sin(uT * 0.4 + aOrb.w) * aCY.y, sin(a) * aOrb.x);
+          vec3 fwd = vec3(-sin(a), 0.0, cos(a)) * sign(aOrb.z);
+          vec3 side = vec3(fwd.z, 0.0, -fwd.x);
+          float flap = sin(uT * (5.0 + aOrb.w * 0.3) + aOrb.w * 6.0) * 0.55;
+          float S = aCY.z;
+          vec3 w = c + side * position.x * S + fwd * position.z * S + vec3(0.0, abs(position.x) * flap * S, 0.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uCol;
+        void main() {
+          gl_FragColor = vec4(uCol, 1.0);
+          #include <colorspace_fragment>
+        }`
+    });
+    const birds = new THREE.Mesh(birdGeo, birdMat);
+    birds.frustumCulled = false;
+    scene.add(birds);
+
     // =========================================================================
     // 2. WORLD
     // =========================================================================
@@ -707,6 +790,12 @@
     const TOWER_HALF_WIDTH = 2.2;
     const TIER_HEIGHT = 3.0;
     const NUM_TIERS = 18;
+    const SUMMIT_FACE = (() => {                                   // the only face that stays intact for the last 3 tiers
+      const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];                // outward normals (x, z) of faces 0..3
+      let best = 0, bd = -9;
+      N.forEach((n, i) => { const d = -(n[0] * SUN_FLAT.x + n[1] * SUN_FLAT.z); if (d > bd) { bd = d; best = i; } });
+      return best;
+    })();
     const SUMMIT_Y = NUM_TIERS * TIER_HEIGHT;
     document.getElementById('summit-height-text').textContent = `${SUMMIT_Y.toFixed(1)}m`;
 
@@ -745,6 +834,28 @@
       material.customProgramCacheKey = () => 'depthFade';
     }
     [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim].forEach(applyDepthFade);
+
+    // Fresnel rim: a faint false rim light on surfaces turning away from the camera, so shapes separate from
+    // the haze. Cool at blue hour, warm at sunrise (colour set in updateAtmosphere). Chains onto any existing patch.
+    const rimUniforms = { uRimColor: { value: new THREE.Color(0x9db5ff) } };
+    function addRim(material, amount) {
+      const prev = material.onBeforeCompile;
+      const prevKey = material.customProgramCacheKey ? material.customProgramCacheKey() : '';
+      material.onBeforeCompile = (shader, r) => {
+        if (prev) prev(shader, r);
+        shader.uniforms.uRimColor = rimUniforms.uRimColor;
+        shader.uniforms.uRimAmount = { value: amount };
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimAmount;')
+          .replace('#include <opaque_fragment>', `
+            float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.6);
+            outgoingLight += uRimColor * rimF * uRimAmount;
+            #include <opaque_fragment>`);
+      };
+      material.customProgramCacheKey = () => prevKey + '|rim';
+      material.needsUpdate = true;
+    }
+    [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim].forEach((m) => addRim(m, 0.11));
 
     // Softly rounded slab: rounded rectangle in plan, gently bevelled edges
     function roundedBoxGeo(w, h, d, r = 0.1) {
@@ -850,7 +961,10 @@
     //      sea of cloud, with tall ridges and a few peaks rising around it ----------------
     const MIST_Y = -30;
     const cloudMats = [];
+    let forest = null;      // instanced trees, kept so the ones in front of the camera can be hidden
+    const rocks = [];
     let seaMat = null;
+    let oceanMat = null;
     const PEAKS = Array.from({ length: 11 }, (_, i) => {
       const a = (i / 11) * Math.PI * 2 + rand() * 0.5;
       const r = 75 + rand() * 70;
@@ -873,46 +987,161 @@
       const ridge = THREE.MathUtils.smoothstep(r, 100, 230) * (1 - 0.6 * THREE.MathUtils.smoothstep(r, 330, 480)) * A;
 
       const rough = THREE.MathUtils.smoothstep(r, 60, 200) * (7 * Math.sin(x * 0.09) * Math.sin(z * 0.08) + 4 * Math.sin(x * 0.21 + z * 0.17));
-      return drop + bumps + ridge + rough;
+      const edge = THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 360, 495);
+      return (drop + bumps + ridge + rough) * (1 - edge) - 70 * edge;
+    }
+
+    // One palette for every mountain (near terrain, distant ridges, the sun-side peak): rock by height, a warm
+    // dawn tint on the summits, and some triangles turning white high up (the snow caps).
+    const MC = { rockLow: new THREE.Color(0x34406a), rockHigh: new THREE.Color(0x7f8cb4), russet: new THREE.Color(0x7c5d56), glow: new THREE.Color(0xd8cfc0), snow: new THREE.Color(0xf4f7ff) };
+    function mountainFaceColor(h, jit, out, snowLo = 78, snowHi = 104) {
+      const sm = THREE.MathUtils.smoothstep;
+      out.copy(MC.rockLow).lerp(MC.rockHigh, THREE.MathUtils.clamp((h + 46) / 150, 0, 1));
+      out.lerp(MC.russet, sm(h, -20, 10) * (1 - sm(h, 40, 90)) * 0.35);
+      out.lerp(MC.glow, sm(h, 55, 150) * 0.55);
+      out.lerp(MC.snow, sm(h + jit * 34, snowLo, snowHi));
+      return out;
     }
 
     function buildTerrain() {
-      const SIZE = 1000, SEG = LOW ? 120 : 200;
-      const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+      const SIZE = 1000, SEG = LOW ? 96 : 200;
+      let geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
       geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position;
-      const colors = new Float32Array(pos.count * 3);
-      const rockLow = new THREE.Color(0x34406a), rockHigh = new THREE.Color(0x7f8cb4), russet = new THREE.Color(0x7c5d56);
-      const glow = new THREE.Color(0xd8cfc0), grass = new THREE.Color(0x3f6446);
-      const c = new THREE.Color();
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), z = pos.getZ(i);
-        const h = terrainH(x, z);
-        pos.setY(i, h);
-        const r = Math.hypot(x, z);
-        c.copy(rockLow).lerp(rockHigh, THREE.MathUtils.clamp((h + 46) / 150, 0, 1));
-        c.lerp(russet, THREE.MathUtils.smoothstep(h, -20, 10) * (1 - THREE.MathUtils.smoothstep(h, 40, 90)) * 0.35); // warm forested slopes
-        c.lerp(glow, THREE.MathUtils.smoothstep(h, 55, 150) * 0.55);          // dawn-lit summits
+      const pos0 = geo.attributes.position;
+      for (let i = 0; i < pos0.count; i++) pos0.setY(i, terrainH(pos0.getX(i), pos0.getZ(i)));
+      geo = geo.toNonIndexed();                                              // one colour per triangle: a faceted, low-poly look
+      const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
+      const grass = new THREE.Color(0x3f6446), c = new THREE.Color();
+      for (let i = 0; i < pos.count; i += 3) {
+        const h = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+        const r = Math.hypot((pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3);
+        mountainFaceColor(h, rand() - 0.5, c);
         c.lerp(grass, (1 - THREE.MathUtils.smoothstep(r, 12, 22)) * 0.9);     // meadow on the plateau
         c.offsetHSL(0, 0, (rand() - 0.5) * 0.05);
-        colors.set([c.r, c.g, c.b], i * 3);
+        for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
       }
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: triTex }));
       mesh.receiveShadow = true;
       scene.add(mesh);
+      buildRiver();
     }
 
-    // Sea of cloud filling the valleys, patterned with the same overlapping-scale tessellation
+    // A river running down a mountain on the side away from the sun (so it never competes with the sunrise)
+    function buildRiver() {
+      const a0 = SUN_AZ + Math.PI + 0.4, ca = Math.cos(a0), sa = Math.sin(a0), tx = -sa, tz = ca;
+      const pts = [];
+      for (let r = 255; r >= 95; r -= 5) { const lat = Math.sin(r * 0.045) * 7 + Math.sin(r * 0.11) * 2.5; pts.push([ca * r + tx * lat, sa * r + tz * lat, r]); }
+      const rp = [], ri = [];
+      for (let j = 0; j < pts.length; j++) {
+        const [x, z, r] = pts[j], [x2, z2] = pts[Math.min(pts.length - 1, j + 1)], [x1, z1] = pts[Math.max(0, j - 1)];
+        let dx = x2 - x1, dz = z2 - z1; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        const w = 1.3 + (255 - r) / 160 * 3.0;
+        const y = terrainH(x, z) + 1.6;
+        rp.push(x - dz * w, y, z + dx * w, x + dz * w, y, z - dx * w);
+        if (j < pts.length - 1) { const k = j * 2; ri.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      }
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setIndex(ri);
+      scene.add(new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x78bde0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    }
+
+    // An endless, calm low-poly ocean. Faceted waves (normals from screen-space derivatives), reflections of the
+    // same sky gradient the dome uses, a glittering sun path, and a blend into the sky colour at the horizon
+    // so the orange sunrise line sits right on the water.
     function buildMistSea() {
-      const seaTex = makeScaleTexture('#a2afd2', '#a2afd2', '#b6c2df', 'rgba(255,255,255,0.18)');
-      seaTex.repeat.set(28, 28);
-      seaMat = new THREE.MeshBasicMaterial({ map: seaTex, transparent: true, opacity: 0.93, depthWrite: false });
-      const sea = new THREE.Mesh(new THREE.CircleGeometry(900, 48), seaMat);
-      sea.rotation.x = -Math.PI / 2;
-      sea.position.y = MIST_Y;
-      scene.add(sea);
+      const SEG = LOW ? 96 : 140, RINGS = LOW ? 40 : 52, grow = LOW ? 1.13 : 1.095;
+      const pos = [0, 0, 0], idx = [];
+      let r = 28;
+      for (let k = 1; k <= RINGS; k++, r *= grow) {
+        for (let j = 0; j < SEG; j++) { const th = (j + (k % 2) * 0.5) / SEG * Math.PI * 2; pos.push(Math.cos(th) * r, 0, Math.sin(th) * r); }
+      }
+      for (let j = 0; j < SEG; j++) idx.push(0, 1 + j, 1 + (j + 1) % SEG);
+      for (let k = 2; k <= RINGS; k++) {
+        const p0 = 1 + (k - 2) * SEG, p1 = 1 + (k - 1) * SEG;
+        for (let j = 0; j < SEG; j++) {
+          const j2 = (j + 1) % SEG;
+          idx.push(p0 + j, p0 + j2, p1 + j, p0 + j2, p1 + j2, p1 + j);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      const npos = [], tone = [];                                   // one triangle = one stable tone (no per-pixel hashing)
+      for (let i = 0; i < idx.length; i += 3) {
+        const tn = Math.random();
+        for (let k = 0; k < 3; k++) { const v = idx[i + k] * 3; npos.push(pos[v], pos[v + 1], pos[v + 2]); tone.push(tn); }
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(npos, 3));
+      geo.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1));
+      const U = skyUniforms;
+      oceanMat = new THREE.ShaderMaterial({
+        uniforms: { uT: { value: 0 }, uP: U.uP, uGlow: U.uGlow, uSun: U.uSun,
+          a0: U.a0, a1: U.a1, a2: U.a2, a3: U.a3, a4: U.a4, b0: U.b0, b1: U.b1, b2: U.b2, b3: U.b3, b4: U.b4, c0: U.c0, c1: U.c1,
+          uDeep: { value: new THREE.Color(0x132c6c) }, uShallow: { value: new THREE.Color(0x2c66b4) } },
+        fog: false,
+        vertexShader: `
+          uniform float uT; attribute float aTone; varying vec3 vW; varying vec3 vR; varying float vTone;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          void main() {
+            vec3 p = position;
+            float d = length(p.xz);
+            float amp = 0.9 + 2.3 * smoothstep(50.0, 700.0, d);
+            float w = sin(p.x * 0.09 + uT * 0.6) + sin(p.z * 0.11 - uT * 0.45) + sin((p.x + p.z) * 0.05 + uT * 0.35);
+            p.y += w * amp * 0.5 + (hash(p.xz) - 0.5) * amp * 0.7;
+            vW = (modelMatrix * vec4(p, 1.0)).xyz;
+            vR = vW - cameraPosition; vTone = aTone;
+            gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+          }`,
+        fragmentShader: `
+          uniform float uP; uniform float uGlow; uniform vec3 uSun;
+          uniform vec3 a0, a1, a2, a3, a4, b0, b1, b2, b3, b4, c0, c1, uDeep, uShallow;
+          varying vec3 vW; varying vec3 vR; varying float vTone;
+          vec3 grad(float y, vec3 h0, vec3 h1, vec3 h2, vec3 h3, vec3 h4) {
+            vec3 c = mix(h0, h1, smoothstep(0.0, 0.10, y));
+            c = mix(c, h2, smoothstep(0.10, 0.28, y));
+            c = mix(c, h3, smoothstep(0.28, 0.55, y));
+            c = mix(c, h4, smoothstep(0.55, 1.0, y));
+            return c;
+          }
+          vec3 skyFull(vec3 d) {
+            d = normalize(d);
+            vec3 sunN = normalize(uSun);
+            vec3 sf = normalize(vec3(sunN.x, 0.0, sunN.z));
+            vec3 df = normalize(vec3(d.x, 0.0, d.z) + vec3(1e-4));
+            float az = pow(max(dot(df, sf), 0.0), 1.6);
+            vec3 hb0 = mix(c0, b0, az), hb1 = mix(c1, b1, az);
+            vec3 col = mix(grad(d.y, a0, a1, a2, a3, a4), grad(d.y, hb0, hb1, b2, b3, b4), uP);
+            float ang = acos(clamp(dot(d, sunN), -1.0, 1.0));
+            col += vec3(1.0, 0.5, 0.18) * exp(-ang * ang / 0.08) * uGlow * 0.55;
+            return col;
+          }
+          void main() {
+            vec3 n = normalize(cross(dFdx(vR), dFdy(vR)));
+            if (n.y < 0.0) n = -n;
+            float dist = length(vR);
+            vec3 V = -vR / dist;
+            float far = smoothstep(250.0, 1100.0, dist);
+            n = normalize(mix(n, vec3(0.0, 1.0, 0.0), far * 0.85));                          // far facets calm down: no shimmer
+            vec3 R = reflect(-V, n);
+            vec3 sunN = normalize(uSun);
+            vec3 water = mix(uDeep, uShallow, 0.3 + 0.55 * mix(vTone, 0.5, far * 0.6));
+            vec3 skyR = skyFull(vec3(R.x, max(R.y, 0.02), R.z));
+            float fres = 0.1 + 0.9 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 4.0);
+            vec3 col = mix(water, skyR, fres);
+            float vis = smoothstep(-0.2, 0.0, sunN.y);
+            float sd = max(dot(R, sunN), 0.0);
+            col += vec3(1.0, 0.8, 0.55) * pow(sd, 40.0) * 0.8 * (0.6 + 0.6 * vTone) * vis * (1.0 - far * 0.4);   // soft glitter
+            col += vec3(1.0, 0.62, 0.34) * pow(sd, 10.0) * 0.28 * vis;                        // soft warm sheen
+            col = mix(col, skyFull(-V), smoothstep(450.0, 1700.0, dist));                      // melt into the horizon
+            gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`
+      });
+      const ocean = new THREE.Mesh(geo, oceanMat);
+      ocean.position.y = MIST_Y;
+      ocean.frustumCulled = false;
+      scene.add(ocean);
     }
 
     function buildForest() {
@@ -921,12 +1150,14 @@
       const coneB = new THREE.ConeGeometry(1.05, 2.8, 6); coneB.translate(0, 2.7 + 1.4, 0);
       const trunk = new THREE.CylinderGeometry(0.18, 0.24, 1.4, 5); trunk.translate(0, 0.7, 0);
       const leafMat = new THREE.MeshLambertMaterial({ flatShading: true, map: scaleTex });
+      addRim(leafMat, 0.1);
       const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3f40, flatShading: true });
       const A = new THREE.InstancedMesh(coneA, leafMat, N);
       const B = new THREE.InstancedMesh(coneB, leafMat, N);
       const T = new THREE.InstancedMesh(trunk, trunkMat, N);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
       const col = new THREE.Color();
+      const forestMats = [], forestX = new Float32Array(N), forestZ = new Float32Array(N);
       for (let i = 0; i < N; i++) {
         let x = 0, z = 0, h = 0, tries = 0;
         do {
@@ -940,15 +1171,18 @@
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
         s.set(sc, sc * (0.9 + rand() * 0.4), sc);
         m.compose(p, q, s);
+        forestMats.push(m.clone()); forestX[i] = x; forestZ[i] = z;
         A.setMatrixAt(i, m); B.setMatrixAt(i, m); T.setMatrixAt(i, m);
         col.setHSL(0.40 + rand() * 0.06, 0.28 + rand() * 0.08, 0.17 + rand() * 0.08);
         A.setColorAt(i, col); B.setColorAt(i, col);
       }
       [A, B, T].forEach((o) => { o.castShadow = false; o.receiveShadow = false; scene.add(o); });
+      forest = { A, B, T, N, mats: forestMats, x: forestX, z: forestZ, hidden: new Uint8Array(N) };
     }
 
     function buildRocks() {
       const rockMat = new THREE.MeshLambertMaterial({ color: 0x6a6684, flatShading: true });
+      addRim(rockMat, 0.125);
       for (let i = 0; i < 16; i++) {
         const ang = rand() * Math.PI * 2;
         const r = 9.5 + rand() * 10;
@@ -960,21 +1194,50 @@
         rock.position.set(x, terrainH(x, z) + sc * 0.2, z);
         rock.castShadow = true; rock.receiveShadow = true;
         scene.add(rock);
+        rocks.push(rock);
       }
     }
 
-    function buildClouds() {
-      const texes = [makeCloudTexture(11), makeCloudTexture(23), makeCloudTexture(37)];
-      for (let i = 0; i < 16; i++) {
-        const cm = new THREE.SpriteMaterial({ map: texes[i % 3], transparent: true, opacity: 0.88, depthWrite: false });
-        cloudMats.push(cm);
-        const sp = new THREE.Sprite(cm);
-        const w = 110 + rand() * 110;
-        sp.scale.set(w, w / 4, 1);
-        const ang = rand() * Math.PI * 2, r = 120 + rand() * 260;
-        sp.position.set(Math.cos(ang) * r, -8 + rand() * 100, Math.sin(ang) * r);
-        scene.add(sp);
+    // Faceted, flat-shaded clouds: overlapping squashed low-poly blobs, merged into one mesh per layer
+    function buildPolyClouds(n, rMin, rMax, yMin, yMax, sMin, sMax, flat) {
+      const base = new THREE.IcosahedronGeometry(1, 1);          // already non-indexed, so each face stays flat
+      const bp = base.attributes.position;
+      const out = [];
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
+      const puffs = LOW ? 5 : 8;
+      for (let c = 0; c < n; c++) {
+        const ang = rand() * Math.PI * 2, r = rMin + rand() * (rMax - rMin);
+        const cx = Math.cos(ang) * r, cy = yMin + rand() * (yMax - yMin), cz = Math.sin(ang) * r;
+        const S = sMin + rand() * (sMax - sMin), rot = rand() * Math.PI;
+        const cr = Math.cos(rot), sr = Math.sin(rot);
+        for (let k = 0; k < puffs; k++) {
+          const t = k / (puffs - 1) - 0.5;
+          const ox = t * S * 2.3, oz = (rand() - 0.5) * S * 0.7;
+          const pr = S * (0.42 + 0.5 * (1 - Math.abs(t) * 1.5) + rand() * 0.18);
+          pv.set(cx + ox * cr - oz * sr, cy + (1 - Math.abs(t) * 2) * S * 0.12 + (rand() - 0.5) * S * 0.12, cz + ox * sr + oz * cr);
+          q.setFromEuler(e.set(0, rot + (rand() - 0.5) * 0.6, 0));
+          m.compose(pv, q, sv.set(pr, pr * flat, pr * 0.9));
+          const seed = c * 13.1 + k * 7.7;
+          for (let i = 0; i < bp.count; i++) {
+            v.fromBufferAttribute(bp, i);
+            const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719 + seed) * 43758.5453;
+            v.multiplyScalar(1 + ((h - Math.floor(h)) - 0.5) * 0.32).applyMatrix4(m);
+            out.push(v.x, v.y, v.z);
+          }
+        }
       }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+      geo.computeVertexNormals();
+      const cm = new THREE.MeshLambertMaterial({ color: 0xc4d0f5, flatShading: true });
+      cloudMats.push(cm);
+      const mesh = new THREE.Mesh(geo, cm);
+      mesh.frustumCulled = false;
+      return mesh;
+    }
+
+    function buildClouds() {
+      scene.add(buildPolyClouds(LOW ? 10 : 16, 110, 420, -10, 95, 14, 26, 0.5));      // drifting banks around the tower
     }
 
     function buildEnvironment() {
@@ -997,6 +1260,27 @@
       buildForest();
       buildRocks();
       buildClouds();
+      buildPostIt();
+    }
+
+    // A yellow post-it stuck to the tower at the start
+    function buildPostIt() {
+      const [c, g] = newCanvas(256, 256);
+      const gr = g.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#fff07a'); gr.addColorStop(1, '#f6d95a');
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(0, 232, 256, 24);
+      g.fillStyle = '#4a3a22'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = 'bold 44px "Caveat", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
+      g.fillText('see u at', 128, 70); g.fillText('the top ;)', 128, 126); g.fillText('- B', 128, 190);
+      const note = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), new THREE.MeshBasicMaterial({ map: canvasTex(c, { repeat: false }), color: 0xe4e4e4 }));
+      note.position.set(-0.95, 2.3, TOWER_HALF_WIDTH + 0.16);
+      note.rotation.z = 0.07;
+      scene.add(note);
+      const tape = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.11), new THREE.MeshBasicMaterial({ color: 0xf2f2e6, transparent: true, opacity: 0.6 }));
+      tape.position.set(-0.95 + 0.02, 2.3 + 0.42, TOWER_HALF_WIDTH + 0.17);
+      tape.rotation.z = 0.07;
+      scene.add(tape);
     }
 
     // ---- tower -------------------------------------------------------------
@@ -1019,7 +1303,7 @@
       scene.add(glow);
 
       let pl = null;
-      if (isTop) {
+      if (isTop && !LOW) {
         pl = new THREE.PointLight(PAL.lightRed, 1.5, 16, 1.6);
         pl.position.set(0, y, 0);
         scene.add(pl);
@@ -1031,7 +1315,7 @@
       const w = TOWER_HALF_WIDTH;
       const corners = [[-w, w], [w, w], [w, -w], [-w, -w]];
 
-      const missingFaceByTier = { 2: 0, 4: 1, 5: 0, 7: 3, 9: 0, 10: 2, 12: 0, 13: 1, 15: 0, 16: 3 };
+      const missingFaceByTier = { 1: 2, 2: 0, 3: 3, 4: 1, 5: 0, 7: 3, 9: 0, 10: 2, 12: 0, 13: 1 };   // low tiers: every side has a gap early on
 
       const restPlatforms = [
         { tier: 3,  face: 0, width: 3.4, depth: 1.5 },
@@ -1039,7 +1323,7 @@
         { tier: 8,  face: 3, width: 1.5, depth: 3.4 },
         { tier: 11, face: 0, width: 3.4, depth: 1.5 },
         { tier: 14, face: 2, width: 3.4, depth: 1.5 },
-        { tier: 17, face: 0, width: 3.6, depth: 1.6 }
+        { tier: 17, face: SUMMIT_FACE, width: SUMMIT_FACE % 2 ? 1.6 : 3.6, depth: SUMMIT_FACE % 2 ? 3.6 : 1.6 }
       ];
 
       for (let t = 0; t < NUM_TIERS; t++) {
@@ -1050,7 +1334,7 @@
         const tierMat = isRedTier ? matRust : matCream;
 
         for (let c = 0; c < 4; c++) {
-          const skipCorner = (t === 9 && c === 1) || (t === 15 && c === 0);
+          const skipCorner = (t === 9 && c === 1) || t >= NUM_TIERS - 3;      // top 3 tiers: no corner posts to shortcut up
           if (!skipCorner) {
             const [cx, cz] = corners[c];
             addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat);
@@ -1060,7 +1344,7 @@
         for (let f = 0; f < 4; f++) {
           const [xA, zA] = corners[f];
           const [xB, zB] = corners[(f + 1) % 4];
-          const isMissing = missingFaceByTier[t] === f;
+          const isMissing = t >= NUM_TIERS - 3 ? f !== SUMMIT_FACE : missingFaceByTier[t] === f;   // one way up at the top
 
           if (!isMissing) {
             addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat);
@@ -1093,8 +1377,8 @@
 
       const MAST_TOP = SUMMIT_Y + 6.2;
       addMesh(new THREE.CylinderGeometry(0.08, 0.14, MAST_TOP - SUMMIT_Y, 8), matCreamPlain, 0, SUMMIT_Y + (MAST_TOP - SUMMIT_Y) / 2, 0, { receive: false });
-      addMesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 20), matRustPlain, 0, SUMMIT_Y + 2.2, 0);
-      addMesh(new THREE.CylinderGeometry(0.6, 0.6, 0.1, 20), matCreamPlain, 0, SUMMIT_Y + 3.8, 0);
+      addMesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 20), matRustPlain, 0, SUMMIT_Y + 4.8, 0);
+      addMesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 20), matCreamPlain, 0, SUMMIT_Y + 5.6, 0);
 
       // Slim central cable mast from ground to deck, carrying the blinking lights
       addMesh(new THREE.CylinderGeometry(0.06, 0.06, SUMMIT_Y, 6), matSteelPlain, 0, SUMMIT_Y / 2, 0, { shadow: false, receive: false });
@@ -1135,7 +1419,7 @@
       material.customProgramCacheKey = () => 'auburn';
     }
 
-    const matSkin = mat(PAL.skin);
+    const matSkin = mat(PAL.skin, { emissive: 0x2a1812 });
     const matTee = mat(PAL.tee, { map: teeTex });
     const matCargo = mat(PAL.cargo, { map: cargoTex });
     const matCargoDark = mat(PAL.cargoDark);
@@ -1143,19 +1427,31 @@
     const matHair = mat(PAL.hair, { emissive: 0x160806 });
     applyAuburn(matHair);
     const matEye = mat(0x1d1a20);
+    [[matSkin, 0.25], [matTee, 0.3], [matCargo, 0.275], [matCargoDark, 0.25], [matShoe, 0.225], [matHair, 0.4]].forEach(([m, a]) => addRim(m, a));
 
-    // Original round badge print for the back of the tee: gold ring, dark field, muted rainbow arcs
+    // Original, simple round badge print for the tee: gold double ring, rainbow-banded disc, a short gold script line below
     function makeBadgeTexture() {
-      const S = 256, h = S / 2;
-      const [c, g] = newCanvas(S, S);
-      g.fillStyle = '#c9a45a'; g.beginPath(); g.arc(h, h, h - 2, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#23212b'; g.beginPath(); g.arc(h, h, h - 18, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#c9a45a'; g.lineWidth = 3; g.beginPath(); g.arc(h, h, h - 28, 0, Math.PI * 2); g.stroke();
-      ['#b4574f', '#d08a54', '#d6b95e', '#6f9a6a', '#5f86a8', '#7a6fa6'].forEach((col, i) => {
-        g.strokeStyle = col; g.lineWidth = 11;
-        g.beginPath(); g.arc(h, h + 30, 88 - i * 12.5, Math.PI, Math.PI * 2); g.stroke();
-      });
-      g.fillStyle = '#c9a45a'; g.beginPath(); g.arc(h, h + 30, 10, 0, Math.PI * 2); g.fill();
+      const W = 384, H = 448, cx = 192, cy = 192, R = 180;
+      const [c, g] = newCanvas(W, H);
+      const gold = '#d2a84e';
+      const ring = (r, lw) => { g.strokeStyle = gold; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); };
+      g.fillStyle = '#17151c'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+      ring(R - 6, 10); ring(R - 26, 4);
+      g.save(); g.beginPath(); g.arc(cx, cy, R - 40, 0, Math.PI * 2); g.clip();
+      const bands = ['#b8433f', '#cf7b3e', '#d9b84a', '#5f9a5a', '#4a7fb0', '#7a5fa8'];
+      bands.forEach((col, k) => { g.fillStyle = col; g.fillRect(cx - R, cy - R + k * (2 * R / bands.length), 2 * R, 2 * R / bands.length + 1); });
+      g.restore();
+      g.fillStyle = '#17151c'; g.beginPath(); g.arc(cx, cy, 52, 0, Math.PI * 2); g.fill();            // small roundel with a shaka hand
+      ring(52, 5);
+      const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill(); };
+      g.fillStyle = gold; g.save(); g.translate(cx, cy + 8); g.scale(1.2, 1.2);
+      rr(-13, -6, 26, 30, 9);                                                                          // palm
+      rr(-13, -14, 26, 14, 6);                                                                         // curled fingers
+      g.save(); g.translate(-11, 4); g.rotate(-0.95); rr(-5, -29, 10, 31, 5); g.restore();            // thumb out
+      g.save(); g.translate(11, 0); g.rotate(0.95); rr(-4.5, -29, 9, 31, 4.5); g.restore();           // pinky out
+      g.restore();
+      g.font = 'italic 700 64px "Cormorant Garamond", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = gold; g.fillText('up and up', cx, 416);
       return canvasTex(c, { repeat: false });
     }
 
@@ -1174,21 +1470,32 @@
     bodyVisual.add(part(new THREE.CapsuleGeometry(0.26, 0.28, 4, 12), matTee, 0, 0.15, 0, 1.15, 1, 0.75));
     bodyVisual.add(part(new THREE.SphereGeometry(1, 12, 8), matCargo, 0, -0.2, 0, 0.31, 0.15, 0.22));
     const badge = new THREE.Mesh(
-      new THREE.CircleGeometry(0.14, 28),
+      new THREE.PlaneGeometry(0.3, 0.35),
       new THREE.MeshLambertMaterial({ map: makeBadgeTexture(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     );
-    badge.position.set(0, 0.2, 0.205);
+    badge.position.set(0, 0.175, 0.205);
     bodyVisual.add(badge);
+    const badgeFront = badge.clone();                  // the same print on the front of the tee
+    badgeFront.position.set(0, 0.175, -0.205); badgeFront.rotation.y = Math.PI;
+    bodyVisual.add(badgeFront);
 
     // Head, hair cap, fringe
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.8, 0);
     bodyVisual.add(headGroup);
     headGroup.add(part(new THREE.SphereGeometry(0.23, 14, 12), matSkin, 0, 0, 0));
-    headGroup.add(part(new THREE.SphereGeometry(0.255, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.64), matHair, 0, 0.01, 0.02));
-    headGroup.add(part(new THREE.SphereGeometry(1, 10, 8), matHair, 0, 0.1, -0.17, 0.2, 0.09, 0.1));
-    headGroup.add(part(new THREE.SphereGeometry(0.022, 8, 6), matEye, -0.08, 0.0, -0.215));
-    headGroup.add(part(new THREE.SphereGeometry(0.022, 8, 6), matEye, 0.08, 0.0, -0.215));
+    // hair: crown + back of the head only, so the front (-z) stays a blank, skin-coloured face
+    headGroup.add(part(new THREE.SphereGeometry(0.255, 14, 6, 0, Math.PI * 2, 0, 0.95), matHair, 0, 0.01, 0.02));
+    headGroup.add(part(new THREE.SphereGeometry(0.255, 14, 8, Math.PI * 1.5 + 0.9, Math.PI * 2 - 1.8, 0.95, 1.0), matHair, 0, 0.01, 0.02));
+    // a cute smiley: two dot eyes, a small smile, rosy cheeks
+    headGroup.add(part(new THREE.SphereGeometry(0.02, 8, 6), matEye, -0.075, 0.035, -0.213));
+    headGroup.add(part(new THREE.SphereGeometry(0.02, 8, 6), matEye, 0.075, 0.035, -0.213));
+    const smile = part(new THREE.TorusGeometry(0.058, 0.009, 6, 14, Math.PI), matEye, 0, -0.045, -0.214);
+    smile.rotation.z = Math.PI;                                   // arc curving up at both ends
+    headGroup.add(smile);
+    const matCheek = mat(0xe8a39b, { emissive: 0x3a1c1a });
+    headGroup.add(part(new THREE.SphereGeometry(0.03, 8, 6), matCheek, -0.125, -0.02, -0.188, 1, 0.7, 0.4));
+    headGroup.add(part(new THREE.SphereGeometry(0.03, 8, 6), matCheek, 0.125, -0.02, -0.188, 1, 0.7, 0.4));
 
     // Long hair: hangs down the back, streams up and fans out (like raised fingers) when falling
     const hairStrands = [];
@@ -1254,12 +1561,14 @@
     const GRAVITY = -18.0;
 
     // ---- swing / pendulum feel (while gripping) ----
-    const GRIP_GRAVITY = 14.0;       // m/s^2 pulling a gripping body down (mostly off while you steer)
+    const SPEED_MUL = IS_TOUCH ? 2.2 : 1;      // fingers move faster than mice: looser speed caps on touch
+    const STEER_HOLD = IS_TOUCH ? 0.5 : 0.2;   // seconds the body stays 'steered' after the last movement
+    const GRIP_GRAVITY = IS_TOUCH ? 6.0 : 14.0;       // m/s^2 pulling a gripping body down (mostly off while you steer)
     const GRIP_DRAG_STEER = 7.0;     // 1/s drag while you actively move the mouse (also scales mouse impulses)
     const GRIP_DRAG_SWING = 1.3;     // 1/s lateral drag when hanging and coasting: this is the swing
     const GRIP_DRAG_COAST_Y = 3.0;   // 1/s vertical drag when coasting
-    const GRIP_VEL_X = 3.4;          // m/s caps on body velocity while gripping
-    const GRIP_VEL_UP = 3.2;
+    const GRIP_VEL_X = 3.4 * SPEED_MUL;          // m/s caps on body velocity while gripping
+    const GRIP_VEL_UP = 3.2 * SPEED_MUL;
     const GRIP_VEL_DOWN = -6.0;
 
     // ---- end-of-run par (only ever shown on the summit card) ----
@@ -1301,6 +1610,13 @@
       jumpT: 0,           // a touch flick asked for a hop from the deck (seconds left to honour it)
       jumpVy: 0,
       jumpVt: 0,
+      lookInit: false,    // summit free-look
+      userLook: false,
+      lookYaw: 0,
+      lookPitch: 0,
+      walkT: 0,           // summit: walking over to the mast
+      walkFrom: new THREE.Vector3(),
+      walkTo: new THREE.Vector3(),
       won: false
     };
 
@@ -1321,7 +1637,10 @@
     ];
     function getFaceOrientation(face) { return FACES[((face % 4) + 4) % 4]; }
 
+    const END = { active: false, free: false, tgtOn: false, target: new THREE.Vector3(), armAt: -1, et: 0, dirty: false,
+      seatT: -1, sitK: 0, seatP: new THREE.Vector3(), seatYaw: 0, heli: null, props: null, hy: 0 };
     function resetClimber() {
+      END.free = false; END.tgtOn = false; END.seatT = -1; END.sitK = 0; END.armAt = -1; END.dirty = true;
       state.currentFace = 0;
       state.planeOffset = 0;
       state.bodyLeanAngle = 0;
@@ -1351,8 +1670,8 @@
       state.jumpT = 0;
       state.won = false;
       state.winT = 0;
-      clearTimeout(state.winTimer);
-      document.getElementById('win-overlay').classList.add('hidden');
+      state.lookInit = false; state.userLook = false; state.walkT = 0;
+      document.body.classList.remove('summit');
     }
 
     // The par card: only built when you reach the top, never shown during play.
@@ -1365,19 +1684,10 @@
       return `${Math.abs(diff)}${unit} ${diff < 0 ? 'under' : 'over'} par`;
     }
     function showResults() {
-      const moves = state.moves, secs = Math.round(state.elapsed);
-      document.getElementById('win-time-text').textContent =
-        `You climbed the ${SUMMIT_Y.toFixed(1)}m tower just as the sun rose.`;
-      document.getElementById('win-moves').textContent = String(moves);
-      document.getElementById('win-moves-par').textContent = `Par ${PAR_MOVES} · ${parText(moves - PAR_MOVES, '')}`;
-      document.getElementById('win-time').textContent = fmtTime(secs);
-      document.getElementById('win-time-par').textContent = `Par ${fmtTime(PAR_TIME)} · ${parText(secs - PAR_TIME, 's')}`;
-      let verdict;
-      if (moves <= PAR_MOVES && secs <= PAR_TIME) verdict = 'Under par: a clean, unhurried line.';
-      else if (moves <= PAR_MOVES)                 verdict = 'Efficient hands, a patient pace.';
-      else if (secs <= PAR_TIME)                   verdict = 'Quick, if a little busy with the hands.';
-      else                                         verdict = 'Slow and sure. The sunrise waited for you.';
-      document.getElementById('win-verdict').textContent = verdict;
+      const secs = Math.round(state.elapsed);
+      const mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
+      document.getElementById('sm-moves').textContent = `${state.moves}/${PAR_MOVES}`;
+      document.getElementById('sm-time').textContent = `${mm}:${ss}`;
     }
 
     // =========================================================================
@@ -1418,9 +1728,9 @@
     function beginPlay() {
       started = true;
       Sfx.init();
+      document.getElementById('legend').classList.remove('fade');
+      setTimeout(() => document.getElementById('legend').classList.add('fade'), 9000);
       if (IS_TOUCH) {
-        document.getElementById('legend').classList.remove('fade');
-        setTimeout(() => document.getElementById('legend').classList.add('fade'), 10000);
         try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
       }
       startOverlay.classList.add('hidden');
@@ -1428,6 +1738,9 @@
     }
     startOverlay.addEventListener('click', beginPlay);
     startBtn.addEventListener('click', (e) => { e.stopPropagation(); beginPlay(); });
+    document.getElementById('debug-btn').addEventListener('click', (e) => {
+      e.stopPropagation(); debugFly = true; document.body.classList.add('debug'); beginPlay();
+    });
 
     // Resuming waits for the lock to actually come back (browsers refuse it for a moment after Esc),
     // so the world stays paused until it does; click again if the first try is refused.
@@ -1477,6 +1790,7 @@
       pauseOverlay.classList.add('hidden');
       safeExitLock();
       resetClimber();
+      placeSquirrels();
       setTimeout(requestLock, 100);
     }
     resetBtn.addEventListener('click', restartRun);
@@ -1507,32 +1821,58 @@
     //  tap left / right half   toggle that hand (on lift, so a drag never toggles)
     //  drag                    move the body (any finger that travels past TAP_SLOP steers)
     //  flick (fast lift)       let go of both hands and launch; on a deck, a small jump
-    const TOUCH_GAIN = 1.4;         // mouse-pixel equivalents per finger pixel
+    const TOUCH_GAIN_X = 1.7;       // mouse-pixel equivalents per finger pixel
+    const TOUCH_GAIN_Y = 2.8;       // vertical is higher: one swipe should take you from a hang to above your hands
     const TAP_SLOP = 10;            // px a finger may travel and still be a tap
     const TAP_MAX_MS = 350;
     const FLICK_MIN_SPEED = 1200;   // px/s at lift
     const JUMP_VY_MIN = 3.5, JUMP_VY_MAX = 6.0;
 
+    // Floating joystick: where the drag started is the centre; hold the finger off-centre and the body
+    // keeps moving that way (further = faster). Past STICK_R the centre follows the finger, so you can
+    // hold full speed without running out of screen.
+    const STICK_R = 80, STICK_DEAD = 10, STICK_VX = 3.0, STICK_VY = 3.2;   // px, px, m/s, m/s
+    const stickEl = document.getElementById('stick');
+    const stickBase = stickEl.querySelector('.stick-base'), stickKnob = stickEl.querySelector('.stick-knob');
+    let stickShown = false;
+    function stickCurve(a) { return Math.pow(Math.min(1, Math.max(0, (a - STICK_DEAD) / (STICK_R - STICK_DEAD))), 1.3); }
+    function touchSteer(dt) {
+      const p = dragId !== null ? touches.get(dragId) : null;
+      if (!p) { if (stickShown) { stickShown = false; stickEl.classList.remove('on'); } return; }
+      let ox = p.x - p.ox, oy = p.y - p.oy;
+      const m = Math.hypot(ox, oy);
+      if (m > STICK_R) { const k = STICK_R / m; p.ox = p.x - ox * k; p.oy = p.y - oy * k; ox *= k; oy *= k; }
+      const sx = Math.sign(ox) * stickCurve(Math.abs(ox)), sy = Math.sign(oy) * stickCurve(Math.abs(oy));
+      const gripping = state.prevHands > 0;
+      mouseDX += (sx * STICK_VX * (gripping ? 1 : 0.7)) / (gripping ? GRIP_SENS_X : WALK_SENS_X) * dt;
+      mouseDY += (sy * STICK_VY) / GRIP_SENS_Y * dt;
+      stickBase.style.transform = `translate(${p.ox.toFixed(0)}px, ${p.oy.toFixed(0)}px)`;
+      stickKnob.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px)`;
+      if (!stickShown) { stickShown = true; stickEl.classList.add('on'); }
+    }
+
     function flick(vx, vy) {
       keys.KeyA = false; keys.KeyD = false;     // let go: the body's own momentum is the launch
       const grounded = state.leftFootGrounded || state.rightFootGrounded;
       if (grounded && -vy > Math.abs(vx) * 0.5) {
-        state.jumpVy = THREE.MathUtils.clamp(-vy * TOUCH_GAIN * GRIP_SENS_Y, JUMP_VY_MIN, JUMP_VY_MAX);
-        state.jumpVt = THREE.MathUtils.clamp(vx * TOUCH_GAIN * GRIP_SENS_X, -3, 3);
+        state.jumpVy = THREE.MathUtils.clamp(-vy * TOUCH_GAIN_Y * GRIP_SENS_Y, JUMP_VY_MIN, JUMP_VY_MAX);
+        state.jumpVt = THREE.MathUtils.clamp(vx * TOUCH_GAIN_X * GRIP_SENS_X, -3, 3);
         state.jumpT = 0.25;
       }
     }
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' || !started || paused || state.won) return;
+      if (state.won) { lookDown(e); return; }
+      if (e.pointerType === 'mouse' || !started || paused) return;
       e.preventDefault();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       Sfx.resume();
       const now = performance.now();
-      touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: now, moved: false, hist: [{ t: now, x: e.clientX, y: e.clientY }] });
+      touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: now, moved: false, hist: [{ t: now, x: e.clientX, y: e.clientY }] });
     });
 
     canvas.addEventListener('pointermove', (e) => {
+      if (state.won) { lookMove(e); return; }
       const p = touches.get(e.pointerId);
       if (!p) return;
       e.preventDefault();
@@ -1544,13 +1884,12 @@
       if (!p.moved) {
         if (Math.hypot(p.x - p.x0, p.y - p.y0) <= TAP_SLOP) return;
         p.moved = true;
-        if (dragId === null) { dragId = e.pointerId; mouseDX += (p.x - p.x0) * TOUCH_GAIN; mouseDY += (p.y - p.y0) * TOUCH_GAIN; }
-        return;
+        if (dragId === null) dragId = e.pointerId;      // this finger is now the stick; touchSteer() reads it every frame
       }
-      if (e.pointerId === dragId) { mouseDX += dx * TOUCH_GAIN; mouseDY += dy * TOUCH_GAIN; }
     });
 
     function endTouch(e) {
+      if (e.pointerId === lookId) lookId = null;
       const p = touches.get(e.pointerId);
       if (!p) return;
       touches.delete(e.pointerId);
@@ -1576,6 +1915,22 @@
     canvas.addEventListener('pointercancel', endTouch);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // At the summit any drag (finger or mouse) just turns the view; the climber stays put.
+    let lookId = null, lookX = 0, lookY = 0;
+    function lookDown(e) {
+      lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    function lookMove(e) {
+      if (e.pointerId !== lookId) return;
+      const dx = e.clientX - lookX, dy = e.clientY - lookY;
+      lookX = e.clientX; lookY = e.clientY;
+      if (!END.free) return;                                     // first the sun, the man, the helicopter and the picnic arrive
+      state.userLook = true;
+      state.lookYaw -= dx * 0.0045;
+      state.lookPitch = THREE.MathUtils.clamp(state.lookPitch + dy * 0.0045, -0.5, 1.1);
+    }
+
     // =========================================================================
     // 6. GEOMETRY HELPERS
     // =========================================================================
@@ -1585,26 +1940,27 @@
     const _grab = new THREE.Vector3();
     const _gnd = new THREE.Vector3();
 
-    function closestPointOnSegment(point, a, b, target) {
-      _ab.subVectors(b, a);
-      _ap.subVectors(point, a);
-      const lenSq = _ab.lengthSq();
-      let t = lenSq > 0.00001 ? _ap.dot(_ab) / lenSq : 0;
-      t = Math.max(0, Math.min(1, t));
-      return target.copy(a).addScaledVector(_ab, t);
-    }
-
-    // Writes the bar point this shoulder would grab into `out`; false when nothing is in reach.
-    function findBestGrabPoint(shoulderWorldPos, out) {
-      let bestScore = Infinity, found = false;
+    // The highest point on any bar that is still within arm's reach of this shoulder.
+    // Writes it into `out`; false when nothing is reachable. (Bars are segments; the part of each
+    // segment inside the reach sphere is found exactly, then its upper end is taken.)
+    function findBestGrabPoint(S, out) {
+      const R = MAX_REACH * 0.97, R2 = R * R;
+      let best = -Infinity, found = false;
       for (let i = 0; i < grabBars.length; i++) {
         const bar = grabBars[i];
-        closestPointOnSegment(shoulderWorldPos, bar.p1, bar.p2, _cand);
-        const dist = shoulderWorldPos.distanceTo(_cand);
-        if (dist <= MAX_REACH) {
-          const score = dist - (_cand.y - shoulderWorldPos.y) * 0.35;   // prefer bars above the shoulder
-          if (score < bestScore) { bestScore = score; out.copy(_cand); found = true; }
-        }
+        _ab.subVectors(bar.p2, bar.p1);
+        _ap.subVectors(bar.p1, S);
+        const a = _ab.lengthSq();
+        if (a < 1e-6) continue;
+        const b = 2 * _ab.dot(_ap), c = _ap.lengthSq() - R2;
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) continue;
+        const sq = Math.sqrt(disc);
+        const lo = Math.max(0, (-b - sq) / (2 * a)), hi = Math.min(1, (-b + sq) / (2 * a));
+        if (lo > hi) continue;
+        _cand.copy(bar.p1).addScaledVector(_ab, _ab.y >= 0 ? hi : lo);
+        const score = _cand.y - 0.02 * _cand.distanceTo(S);     // highest first; a nearer bar breaks ties
+        if (score > best) { best = score; out.copy(_cand); found = true; }
       }
       return found;
     }
@@ -1689,8 +2045,10 @@
             a.play().catch(() => {});
           } catch (e) {}
           master = ctx.createGain();
-          master.gain.value = muted ? 0 : 0.8;
-          master.connect(ctx.destination);
+          master.gain.value = muted ? 0 : 0.6;
+          const soft = ctx.createBiquadFilter();             // takes the edge off everything: warm, rounded sound
+          soft.type = 'lowpass'; soft.frequency.value = 4200; soft.Q.value = 0.3;
+          master.connect(soft); soft.connect(ctx.destination);
 
           const sr = ctx.sampleRate;
           whiteBuf = ctx.createBuffer(1, sr, sr);
@@ -1705,13 +2063,13 @@
 
           const wind = ctx.createBufferSource();
           wind.buffer = brownBuf; wind.loop = true;
-          windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 320;
+          windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 200;
           windG = ctx.createGain(); windG.gain.value = 0;
           wind.connect(windF); windF.connect(windG); windG.connect(master); wind.start();
 
           const br = ctx.createBufferSource();
           br.buffer = whiteBuf; br.loop = true;
-          const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 750; bf.Q.value = 0.6;
+          const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 620; bf.Q.value = 0.5;
           breathG = ctx.createGain(); breathG.gain.value = 0;
           br.connect(bf); bf.connect(breathG); breathG.connect(master); br.start();
         } catch (e) { ctx = null; }
@@ -1723,7 +2081,8 @@
         const s = ctx.createBufferSource(); s.buffer = whiteBuf;
         const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(vol, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.02, dur * 0.3));    // no clicks: a soft onset
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         s.connect(f); f.connect(g); g.connect(master);
         s.start(t0, Math.random() * 0.5, dur + 0.05);
@@ -1745,34 +2104,48 @@
 
       return {
         init,
-        grip()    { burst(2400, 1.4, 0.05, 0.22); tone(190, 70, 0.10, 0.2); },
-        release() { burst(1500, 1.0, 0.04, 0.08); },
-        land(impact) {
-          const v = Math.min(0.5, impact * 0.04);
-          tone(120, 42, 0.22, v);
-          burst(420, 0.8, 0.18, v * 0.8);
+        grip() {                                 // a soft tap on a metal bar: a few ringing, slightly inharmonic partials
+          const f = 880 + Math.random() * 260;
+          tone(f, f * 0.996, 0.42, 0.05, 'sine', 0.002);
+          tone(f * 1.59, f * 1.58, 0.26, 0.03, 'sine', 0.002);
+          tone(f * 2.76, f * 2.74, 0.16, 0.016, 'sine', 0.002);
+          tone(140, 105, 0.12, 0.03, 'sine', 0.006);
+          burst(3000, 2.5, 0.03, 0.02);
         },
-        win() {
-          tone(392.0, 392.0, 3.4, 0.07, 'sine', 0.6);
-          tone(523.25, 523.25, 3.8, 0.05, 'sine', 0.9);
-          tone(659.25, 659.25, 4.2, 0.04, 'sine', 1.2);
+        release() {                              // a lighter, higher tick as the fingers leave the metal
+          const f = 1250 + Math.random() * 300;
+          tone(f, f * 0.995, 0.2, 0.022, 'sine', 0.002);
+          tone(f * 1.59, f * 1.58, 0.12, 0.012, 'sine', 0.002);
+          burst(3400, 3, 0.02, 0.012);
+        },
+        chirp()   { tone(1500, 1900, 0.09, 0.02, 'sine', 0.02); setTimeout(() => tone(1900, 1350, 0.12, 0.016, 'sine', 0.02), 90); },
+        land(impact) {
+          const v = Math.min(0.3, impact * 0.025);
+          tone(96, 50, 0.38, v * 0.7, 'sine', 0.025);
+          burst(280, 0.6, 0.28, v * 0.45);
+        },
+        win() {                                  // a slow, warm chord that swells and fades
+          tone(261.63, 261.63, 6.0, 0.045, 'sine', 1.6);
+          tone(392.0, 392.0, 6.4, 0.04, 'sine', 2.0);
+          tone(523.25, 523.25, 6.8, 0.03, 'sine', 2.4);
+          tone(659.25, 659.25, 7.0, 0.018, 'sine', 3.0);
         },
         // wind follows altitude, breathing follows strain / low grip
         update(timeSec, dt, alt, strain, tension) {
           if (!ctx || muted || ctx.state !== 'running') return;
           const now = ctx.currentTime;
           const gust = 0.5 + 0.5 * Math.sin(timeSec * 0.31) * Math.sin(timeSec * 0.17 + 1.3);
-          windG.gain.setTargetAtTime(0.035 + 0.09 * alt + 0.04 * gust * (0.4 + alt), now, 0.25);
-          windF.frequency.setTargetAtTime(260 + 520 * alt + 260 * gust, now, 0.25);
+          windG.gain.setTargetAtTime(0.022 + 0.05 * alt + 0.024 * gust * (0.4 + alt), now, 0.6);
+          windF.frequency.setTargetAtTime(170 + 330 * alt + 170 * gust, now, 0.6);
           const effort = Math.max(strain, tension);
           breathPhase += dt * Math.PI * 2 * (0.4 + 1.0 * effort);
           const env = 0.5 + 0.5 * Math.sin(breathPhase);
           const amp = Math.min(1, strain * 1.1 + tension * 0.6);
-          breathG.gain.setTargetAtTime(0.12 * amp * env * env, now, 0.05);
+          breathG.gain.setTargetAtTime(0.06 * amp * env * env, now, 0.12);
         },
         toggleMute() {
           muted = !muted;
-          if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.05);
+          if (master) master.gain.setTargetAtTime(muted ? 0 : 0.6, ctx.currentTime, 0.15);
           return muted;
         },
         suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
@@ -1799,9 +2172,43 @@
       Sfx.grip();
     }
 
+    function checkWin() {
+      const altitude = Math.max(0, state.pos.y - 0.86);
+      if (altitude >= SUMMIT_Y - 0.35 && !state.won) {
+        state.won = true;
+        keys.KeyA = false; keys.KeyD = false;
+        state.leftLatched = false; state.rightLatched = false;
+        const wf = getFaceOrientation(state.currentFace);      // she steps onto the deck beside the mast, right hand on the pole
+        state.walkFrom.copy(state.pos);
+        state.walkTo.set(0, 0, 0).addScaledVector(wf.normal, 0.8).addScaledVector(wf.tangent, -0.44);
+        state.walkTo.y = SUMMIT_Y + 0.86;
+        state.walkT = 0;
+        Sfx.win();
+        showResults();
+        safeExitLock();                       // the mouse is free: dragging now just looks around
+        document.body.classList.add('summit');
+      }
+    }
+
+    // Debug fly: drag to move the body freely (up = up) to inspect the scenery. Chosen on the start card.
+    let debugFly = false;
+    function debugStep(mdx, mdy) {
+      const K = 4;
+      const maxOff = TOWER_HALF_WIDTH + 0.4;
+      state.planeOffset = THREE.MathUtils.clamp(state.planeOffset + mdx * GRIP_SENS_X * K, -maxOff, maxOff);
+      const y = THREE.MathUtils.clamp(state.pos.y - mdy * GRIP_SENS_Y * K, 0.86, SUMMIT_Y + 3);
+      const f = getFaceOrientation(state.currentFace);
+      state.pos.copy(f.basePos(state.planeOffset, y));
+      state.vy = 0; state.velT = 0; state.swingVelT = 0; state.swingVelY = 0; state.prevHands = 0;
+      state.leftLatched = false; state.rightLatched = false;
+      state.leftFootGrounded = false; state.rightFootGrounded = false;
+      checkWin();
+    }
+
     // One fixed step. mdx / mdy are this step's share of the frame's mouse movement.
     function updateClimberPhysics(dt, mdx, mdy) {
       if (state.won) { state.vy *= 0.85; return; }
+      if (debugFly) { debugStep(mdx, mdy); return; }
       if (state.clockOn) state.elapsed += dt;
 
       const faceInfo = getFaceOrientation(state.currentFace);
@@ -1877,12 +2284,12 @@
         // How actively is the mouse moving? Steering is firm; letting go of the mouse lets
         // gravity and momentum take over (that is the swing).
         const mRate = (Math.abs(mdx) * GRIP_SENS_X + Math.abs(mdy) * GRIP_SENS_Y) / dt;
-        state.steer = Math.max(state.steer - dt / 0.2, Math.min(1, mRate / 0.5));
+        state.steer = Math.max(state.steer - dt / STEER_HOLD, Math.min(1, mRate / 0.5));
         const steer = state.steer;
 
         // Mouse movement is an impulse on the body's velocity. With the steering drag below, a
         // slow drag moves the body exactly as far as before (same sensitivity and speed caps).
-        const maxStepX = GRIP_MAX_SPEED_X * dt, maxStepY = GRIP_MAX_SPEED_Y * dt;
+        const maxStepX = GRIP_MAX_SPEED_X * SPEED_MUL * dt, maxStepY = GRIP_MAX_SPEED_Y * SPEED_MUL * dt;
         state.swingVelT += THREE.MathUtils.clamp(mdx * GRIP_SENS_X, -maxStepX, maxStepX) * GRIP_DRAG_STEER;
         state.swingVelY -= THREE.MathUtils.clamp(mdy * GRIP_SENS_Y, -maxStepY, maxStepY) * GRIP_DRAG_STEER;
 
@@ -1984,18 +2391,7 @@
       }
       state.groundedPrev = groundY !== null || state.pos.y <= 0.87;
 
-      const altitude = Math.max(0, state.pos.y - 0.86);
-      if (altitude >= SUMMIT_Y - 0.35 && !state.won) {
-        state.won = true;
-        Sfx.win();
-        showResults();
-        // let the sunrise play out before the banner appears
-        state.winTimer = setTimeout(() => {
-          if (!state.won) return;
-          safeExitLock();
-          document.getElementById('win-overlay').classList.remove('hidden');
-        }, 7500);
-      }
+      checkWin();
     }
 
     // =========================================================================
@@ -2005,7 +2401,7 @@
     const _camLook = new THREE.Vector3();
     const _up = new THREE.Vector3(0, 1, 0);
     let camPitch = 0.3;
-    let camDistNow = 14.5;
+    let camDistNow = 9.8;
 
     // ---- strain: tremble + sweat ----
     let strain = 0;
@@ -2063,8 +2459,7 @@
       _hp.project(camera);
       if (_hp.z > 1) { el.style.opacity = '0'; return; }
       el.style.opacity = '1';
-      el.style.left = ((_hp.x * 0.5 + 0.5) * window.innerWidth + dx) + 'px';
-      el.style.top = ((-_hp.y * 0.5 + 0.5) * window.innerHeight - 30) + 'px';
+      el.style.transform = `translate(${((_hp.x * 0.5 + 0.5) * window.innerWidth + dx).toFixed(1)}px, ${((-_hp.y * 0.5 + 0.5) * window.innerHeight - 30).toFixed(1)}px)`;
       ringFg[i].style.strokeDashoffset = (100.53 * (1 - grip / 100)).toFixed(2);
       el.classList.toggle('low', grip < 30 && !exhausted);
       el.classList.toggle('spent', exhausted);
@@ -2072,11 +2467,14 @@
 
     // ---- atmosphere: blue hour at the foot of the tower, sunrise at the top ----
     const ENV = {
-      fogA: new THREE.Color(0x7b8db8), fogB: new THREE.Color(0xb6aebd),
-      hSkyA: new THREE.Color(0x7f93c8), hSkyB: new THREE.Color(0x9aaad8),
-      hGndA: new THREE.Color(0x38405f), hGndB: new THREE.Color(0x4a4568),
-      sunA: new THREE.Color(0x9db2e8), sunB: new THREE.Color(0xffd9a6),
-      white: new THREE.Color(0xffffff), warmCloud: new THREE.Color(0xffdcb4), warmSea: new THREE.Color(0xffe6cc)
+      fogA: new THREE.Color(0x2e4080), fogB: new THREE.Color(0x4f5c9c),
+      hSkyA: new THREE.Color(0xa6bbff), hSkyB: new THREE.Color(0x6f86c8),
+      hGndA: new THREE.Color(0x5a6ca8), hGndB: new THREE.Color(0x3e4778),
+      sunA: new THREE.Color(0xc4d6ff), sunB: new THREE.Color(0xffb27a),
+      rimA: new THREE.Color(0xa9c0ff), rimB: new THREE.Color(0xffbf94),
+      white: new THREE.Color(0xffffff), cloudA: new THREE.Color(0xc4d0f5), warmCloud: new THREE.Color(0xf2d3d6),
+      seaA: new THREE.Color(0xb2c0ee), warmSea: new THREE.Color(0xd4c6e4),
+      birdA: new THREE.Color(0x141a3c), birdB: new THREE.Color(0x0b1030)
     };
     let dawn = 0;
     const sstep = THREE.MathUtils.smoothstep;
@@ -2084,31 +2482,39 @@
       if (state.won) state.winT += dt; else state.winT = 0;
       const altNorm = THREE.MathUtils.clamp((state.pos.y - 0.86) / SUMMIT_Y, 0, 1);
       const win = state.won ? sstep(state.winT, 0.3, 5.0) : 0;
-      dawn += (sstep(altNorm, 0.2, 1.0) - dawn) * Math.min(1, dt * 1.2);
+      dawn += (sstep(altNorm, 0.15, 1.0) - dawn) * Math.min(1, dt * 1.2);
       const p = dawn;
 
       skyUniforms.uP.value = p;
-      skyUniforms.uGlow.value = p * p * 0.6 + win;
-      const e = THREE.MathUtils.lerp(-0.07, 0.10, p) + 0.14 * win;
+      skyUniforms.uGlow.value = p * p * 0.5 + 0.25 * win;
+      const e = THREE.MathUtils.lerp(-0.12, 0.30, p) + 0.04 * win;      // the sun climbs with you
       sunDirNow.set(SUN_FLAT.x * Math.cos(e), Math.sin(e), SUN_FLAT.z * Math.cos(e));
       skyUniforms.uSun.value.copy(sunDirNow);
 
       scene.fog.color.copy(ENV.fogA).lerp(ENV.fogB, p);
       hemiLight.color.copy(ENV.hSkyA).lerp(ENV.hSkyB, p);
       hemiLight.groundColor.copy(ENV.hGndA).lerp(ENV.hGndB, p);
-      hemiLight.intensity = 0.95 + 0.1 * p;
-      dirLight.color.copy(ENV.sunA).lerp(ENV.sunB, sstep(p, 0.2, 0.9));
-      dirLight.intensity = 0.18 + 0.9 * Math.pow(p, 1.3) + 0.35 * win;
-      depthFade.uFadeColor.value.copy(scene.fog.color).lerp(ENV.white, 0.12);
+      hemiLight.intensity = 1.55 - 0.15 * p;
+      dirLight.color.copy(ENV.sunA).lerp(ENV.sunB, sstep(p, 0.35, 0.95));
+      dirLight.intensity = 0.85 - 0.1 * p + 0.3 * Math.pow(p, 1.5) + 0.15 * win;
+      depthFade.uFadeColor.value.copy(scene.fog.color).lerp(ENV.white, 0.05);
+      rimUniforms.uRimColor.value.copy(ENV.rimA).lerp(ENV.rimB, p);
 
-      starsA.material.opacity = (1 - p * 0.92) * (0.7 + 0.3 * Math.sin(timeSec * 1.9));
-      starsB.material.opacity = (1 - p * 0.92) * (0.75 + 0.25 * Math.sin(timeSec * 1.3 + 1.7));
-      for (const m of cloudMats) m.color.copy(ENV.white).lerp(ENV.warmCloud, p);
-      if (seaMat) seaMat.color.copy(ENV.white).lerp(ENV.warmSea, p);
+      const tw = 0.9 + 0.1 * Math.sin(timeSec * 1.9);
+      starsA.material.opacity = (0.95 - 0.35 * p) * tw;
+      starsB.material.opacity = (0.95 - 0.3 * p) * (0.92 + 0.08 * Math.sin(timeSec * 1.3 + 1.7));
+      for (const m of cloudMats) m.color.copy(ENV.cloudA).lerp(ENV.warmCloud, p);
+      if (seaMat) seaMat.color.copy(ENV.seaA).lerp(ENV.warmSea, p);
 
-      sunGlow.material.opacity = Math.min(1, 0.12 + 0.7 * p + 0.2 * win);
-      const sg = 560 * (1 + 0.6 * win);
-      sunGlow.scale.set(sg, sg, 1);
+      sunGlow.material.opacity = Math.min(1, 0.04 + 0.6 * p + 0.15 * win);
+      sunGlow.scale.set(560 * (1 + 0.3 * win), 560 * (1 + 0.3 * win), 1);
+      sunCore.material.opacity = sstep(p, 0.3, 0.8) * 0.95;
+      const moonA = 1 - sstep(p, 0.1, 0.7);
+      moonCore.material.opacity = moonA * 0.95;
+      moonHalo.material.opacity = moonA * 0.4;
+      birdMat.uniforms.uT.value = timeSec;
+      if (oceanMat) oceanMat.uniforms.uT.value = timeSec;
+      birdMat.uniforms.uCol.value.copy(ENV.birdA).lerp(ENV.birdB, p);
     }
 
     const _finDir = new THREE.Vector3();
@@ -2168,7 +2574,7 @@
       rest:    ['Resting', 'Standing on the deck, catching your breath'],
       lockoff: ['Pulling up', 'Grip is draining'],
       hang:    ['Hanging', 'Arms straight, grip recovering'],
-      fall:    ['Nothing held', 'Hold A or D near a bar to grab on']
+      fall:    ['Nothing held', IS_TOUCH ? 'Tap left or right to grab on' : 'Hold A or D near a bar to grab on']
     };
 
     // ---- grab-target glow: shows which bar a free hand would take if you pressed its key ----
@@ -2242,10 +2648,548 @@
 
     let tensionS = 0;
 
+    // Anything standing between the camera and the climber gets hidden: trees and rocks near the camera
+    // while it is low (higher up they are far below and just part of the view).
+    const _zeroM = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+    function cullForeground() {
+      const cx = camera.position.x, cz = camera.position.z, low = camera.position.y < 24;
+      if (forest) {
+        let changed = false;
+        for (let i = 0; i < forest.N; i++) {
+          const dx = forest.x[i] - cx, dz = forest.z[i] - cz;
+          const hide = low && dx * dx + dz * dz < 15 * 15 ? 1 : 0;
+          if (hide !== forest.hidden[i]) {
+            forest.hidden[i] = hide;
+            const m = hide ? _zeroM : forest.mats[i];
+            forest.A.setMatrixAt(i, m); forest.B.setMatrixAt(i, m); forest.T.setMatrixAt(i, m);
+            changed = true;
+          }
+        }
+        if (changed) { forest.A.instanceMatrix.needsUpdate = true; forest.B.instanceMatrix.needsUpdate = true; forest.T.instanceMatrix.needsUpdate = true; }
+      }
+      for (const r of rocks) r.visible = !(low && Math.hypot(r.position.x - cx, r.position.z - cz) < 10);
+    }
+
+    // ---- summit vista: built piece by piece (one per frame) only once you are high on the tower, hidden below ----
+    const vista = new THREE.Group();
+    vista.visible = false;
+    scene.add(vista);
+    let townLights = null;
+    function ridgeRing(R, base, amp, hazeAmt, seed, segs) {
+      const ROWS = 6, pos = [], col = [];
+      const c = new THREE.Color(), haze = new THREE.Color(0x5a68a0);
+      const tops = [], rj = [];
+      for (let i = 0; i <= segs; i++) {
+        const th = i / segs * Math.PI * 2;
+        const hh = 0.5 + 0.28 * Math.sin(th * 3 + seed) + 0.17 * Math.sin(th * 7 + seed * 1.7 + 1) + 0.1 * Math.sin(th * 17 + seed * 2.3 + 2);
+        const d = Math.abs(Math.atan2(Math.sin(th - SUN_AZ), Math.cos(th - SUN_AZ)));
+        const dip = 0.2 + 0.8 * sstep(d, 0.0, 0.7);                    // the ridge dips where the sun rises
+        tops.push(base + amp * Math.max(0, hh) * dip);
+        const hv = Math.sin(th * 91.7 + seed * 13.3) * 43758.5453; rj.push(1 + (hv - Math.floor(hv) - 0.5) * 0.03);
+      }
+      const V = (i, r, out) => { const th = (i % segs) / segs * Math.PI * 2, y = -90 + (tops[i % segs] + 90) * (r / ROWS), rr = R * rj[i % segs]; out.push(Math.cos(th) * rr, y, Math.sin(th) * rr); return y; };
+      for (let i = 0; i < segs; i++) {
+        for (let r = 0; r < ROWS; r++) {
+          const tris = [[[i, r], [i + 1, r], [i, r + 1]], [[i + 1, r], [i + 1, r + 1], [i, r + 1]]];
+          for (const tri of tris) {
+            const tmp = []; let ya = 0;
+            for (const [ci, cr] of tri) ya += V(ci, cr, tmp);
+            mountainFaceColor(ya / 3, Math.random() - 0.5, c);
+            c.multiplyScalar(0.8 + Math.random() * 0.35).lerp(haze, hazeAmt);
+            pos.push(...tmp);
+            for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      vista.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })));
+    }
+    const vistaSteps = [
+      () => { vista.add(buildPolyClouds(LOW ? 5 : 8, 520, 760, 110, 210, 40, 70, 0.22)); },   // high, thin, far cloud streaks
+      () => {                                   // one bright planet, high in the sky
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: discTex, color: 0xfff2dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        sp.scale.set(26, 26, 1);
+        sp.position.set(0.1, 0.82, -0.35).normalize().multiplyScalar(1400);
+        stars.add(sp);
+      }
+    ];
+    function updateVista(timeSec) {
+      if (state.pos.y > SUMMIT_Y * 0.25 && earlySteps.length) earlySteps.shift()();
+      const near = state.pos.y > SUMMIT_Y * 0.5;
+      if (near && vistaSteps.length) vistaSteps.shift()();
+      vista.visible = near;
+      if (townLights) townLights.material.opacity = 0.75 + 0.25 * Math.sin(timeSec * 1.7);
+    }
+
+    // ---- the watcher on the mountain: sits while she climbs, stands, waves and hops once she is up ----
+    const PEAK_D = 440, PEAK_TOP = 172;
+    let guy = null;
+    function createGuy() {
+      const M = (c) => new THREE.MeshBasicMaterial({ color: c, fog: false });
+      const mFace = M(0x0d112b), mSkin = M(0x0d112b), mHair = M(0x04060e), mShirt = M(0x1a275a), mTee = M(0x303a70), mShort = M(0x06080f), mShoe = M(0x2b3150), mSock = M(0x3a4060);
+      const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
+      const cyl = (r, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, h, 6), m); o.position.set(x, y, z); return o; };
+      const ball = (r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), m); o.position.set(x, y, z); return o; };
+      const root = new THREE.Group(), body = new THREE.Group(), torso = new THREE.Group();
+      root.add(body); body.add(torso);
+      torso.add(box(0.40, 0.52, 0.22, mTee, 0, 0.30, 0));
+      torso.add(box(0.42, 0.50, 0.06, mShirt, 0, 0.30, -0.13));
+      const fl = box(0.13, 0.56, 0.05, mShirt, -0.215, 0.28, 0.12); fl.rotation.z = -0.14; torso.add(fl);   // open overshirt
+      const fr = box(0.13, 0.56, 0.05, mShirt, 0.215, 0.28, 0.12); fr.rotation.z = 0.14; torso.add(fr);
+      torso.add(box(0.52, 0.12, 0.25, mShirt, 0, 0.56, 0));
+      const head = new THREE.Group(); head.position.set(0, 0.72, 0); torso.add(head);
+      head.add(cyl(0.05, 0.1, mSkin, 0, 0.0, 0), ball(0.11, mSkin, 0, 0.12, 0));
+      const hair = ball(0.118, mHair, 0, 0.19, -0.04); hair.scale.set(1.15, 0.9, 1.0); head.add(hair);
+      const eyeG = new THREE.SphereGeometry(0.014, 6, 4);                       // a small smiley, no blush
+      for (const sx of [-1, 1]) { const e = new THREE.Mesh(eyeG, mFace); e.position.set(sx * 0.04, 0.14, 0.1); head.add(e); }
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.007, 5, 10, Math.PI), mFace); smile.rotation.z = Math.PI; smile.position.set(0, 0.112, 0.103); head.add(smile);
+      const curlMat = mHair, rings = [[0.35, 5, 0.052], [0.95, 8, 0.05], [1.5, 9, 0.048]];   // curly silhouette: bumps all round the crown
+      head.add(ball(0.07, mHair, 0, 0.27, 0));
+      rings.forEach(([pol, n, r], ri) => {
+        for (let k = 0; k < n; k++) {
+          const a = k / n * Math.PI * 2 + ri * 0.4, rr = 0.125 + (k % 2) * 0.012;
+          if (pol > 1.2 && Math.sin(a) > 0.2) continue;                      // keep the face clear
+          const c = ball(r * (0.9 + (k % 3) * 0.12), curlMat, Math.sin(pol) * Math.cos(a) * rr, 0.15 + Math.cos(pol) * rr * 1.05, Math.sin(pol) * Math.sin(a) * rr);
+          head.add(c);
+        }
+      });
+      const arm = (sx) => {
+        const sh = new THREE.Group(); sh.position.set(sx * 0.27, 0.55, 0); torso.add(sh);
+        sh.add(cyl(0.055, 0.3, mShirt, 0, -0.15, 0));
+        const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+        el.add(cyl(0.045, 0.28, mSkin, 0, -0.14, 0), ball(0.05, mSkin, 0, -0.3, 0));
+        return { sh, el };
+      };
+      const armL = arm(1), armR = arm(-1);                              // his right arm is on -x (he faces +z)
+      const leg = (sx) => {
+        const th = new THREE.Group(); th.position.set(sx * 0.1, 0, 0); body.add(th);
+        th.add(box(0.21, 0.44, 0.21, mShort, 0, -0.22, 0), box(0.06, 0.15, 0.15, mShort, sx * 0.125, -0.22, 0.02));
+        const kn = new THREE.Group(); kn.position.y = -0.44; th.add(kn);
+        kn.add(cyl(0.055, 0.4, mSock, 0, -0.2, 0), box(0.1, 0.07, 0.26, mShoe, 0, -0.43, 0.06));
+        return { th, kn };
+      };
+      const legL = leg(0.5), legR = leg(-0.5);
+      root.scale.setScalar(7);
+      root.position.set(SUN_FLAT.x * PEAK_D, PEAK_TOP, SUN_FLAT.z * PEAK_D);
+      root.rotation.y = Math.atan2(-root.position.x, -root.position.z);   // faces the tower
+      scene.add(root);
+      const makeNote = (text) => {                         // a quiet, dark note against the bright sun
+        const [nc, ng] = newCanvas(512, 128);
+        let fs = 60;
+        do { ng.font = `italic 600 ${fs}px "Cormorant Garamond", Georgia, serif`; fs -= 3; } while (ng.measureText(text).width > 480 && fs > 24);
+        ng.textAlign = 'center'; ng.textBaseline = 'middle';
+        ng.fillStyle = '#0b0f2e'; ng.fillText(text, 256, 66);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(nc, { repeat: false }), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+        sp.scale.set(60, 15, 1);
+        sp.position.set(root.position.x, PEAK_TOP + 26, root.position.z);
+        scene.add(sp);
+        return sp;
+      };
+      const noteA = makeNote('hi Adelyn! - B'), noteB = makeNote("YOU'RE AMAZING!!! - B");
+      const P = { hipY: 0.1, thigh: -1.45, knee: 1.35, lax: 0.35, laz: 0.25, lel: -0.2, rax: -0.9, raz: -0.1, rel: -1.0, rez: 0, lean: 0.12, hop: 0 };
+      const SIT = { hipY: 0.1, thigh: -1.45, knee: 1.35, lax: 0.35, laz: 0.25, lel: -0.2, rax: -0.9, raz: -0.1, rel: -1.0, rez: 0, lean: 0.12, hop: 0 };
+      const STAND = { hipY: 0.91, thigh: 0, knee: 0, lax: 0, laz: 0.1, lel: -0.15, rax: 0, raz: -0.1, rel: -0.15, rez: 0, lean: 0, hop: 0 };
+      const LIT = [[mFace, 0x2a1810, 0x0d112b], [mSkin, 0xd9a07c, 0x0d112b], [mHair, 0x2a1a12, 0x04060e], [mShirt, 0x3f6a98, 0x1a275a],
+        [mTee, 0xefe9dc, 0x303a70], [mShort, 0x4a4640, 0x06080f], [mShoe, 0xf0f0f0, 0x2b3150], [mSock, 0xe0e0e0, 0x3a4060]];
+      return { root, hopU: -1, nextHop: 3, vis: 0, lookT: 0, swap: 0, walking: false, noteK: 1, bob: false,
+        homePos: root.position.clone(), homeRot: root.rotation.y,
+        lit(on) { LIT.forEach(([m, a, b]) => m.color.setHex(on ? a : b)); },
+        update(dt, t, stand, looking) {
+          this.vis += ((stand ? 1 : 0) - this.vis) * Math.min(1, dt * 0.8);
+          if (stand && looking && this.vis > 0.6) this.lookT += dt;                       // only counts once he is clearly visible
+          if (this.lookT > 1.5) this.swap = Math.min(1, this.swap + dt * 0.8);          // once she has really seen "hi Adelyn!", it changes quickly
+          if (!stand && this.vis < 0.02) { this.lookT = 0; this.swap = 0; }
+          noteA.material.opacity = 0.6 * this.vis * this.noteK * (1 - this.swap);
+          noteB.material.opacity = 0.6 * this.vis * this.noteK * this.swap;
+          if (stand && !this.walking) {
+            this.nextHop -= dt;
+            if (this.hopU < 0 && this.nextHop <= 0) { this.hopU = 0; this.nextHop = this.lookT > 1.5 ? 4 + Math.random() * 5 : 0.35; }   // unseen: keeps hopping to get noticed
+          }
+          let T = stand ? STAND : SIT;
+          if (stand && this.lookT <= 1.5 && this.hopU < 0 && this.nextHop > 0.35) this.nextHop = 0.35;
+          const hopping = this.hopU >= 0;
+          let hop = 0;
+          if (hopping) { this.hopU += dt / 1.0; if (this.hopU >= 1) this.hopU = -1; else hop = Math.abs(Math.sin(this.hopU * Math.PI * 2)); }   // two small hops
+          const k = Math.min(1, dt * (stand ? 4 : 2.5));
+          for (const key in T) P[key] += (T[key] - P[key]) * k;
+          const waving = stand && P.hipY > 0.8 && !hopping && !this.walking;
+          const raz = hopping ? -2.4 : waving ? -2.6 + Math.sin(t * 11) * 0.3 : P.raz, laz = hopping ? 2.4 : P.laz;
+          const rez = 0;                                                                       // elbow stays straight
+          body.position.y = P.hipY + hop * 0.28;
+          torso.rotation.x = P.lean;
+          legL.th.rotation.x = legR.th.rotation.x = P.thigh - hop * 0.12;
+          legL.kn.rotation.x = legR.kn.rotation.x = P.knee + (hopping ? 0.2 - hop * 0.2 : 0);
+          armL.sh.rotation.set(hopping ? 0 : P.lax, 0, laz); armL.el.rotation.set(hopping ? 0 : P.lel, 0, 0);
+          armR.sh.rotation.set(hopping || waving ? 0 : P.rax, 0, raz); armR.el.rotation.set(waving || hopping ? 0 : P.rel, 0, rez);
+          if (this.bob) { head.rotation.z = Math.sin(t * 1.7 + 3.14) * 0.1; head.rotation.x = Math.sin(t * 3.4) * 0.05; torso.rotation.z = Math.sin(t * 1.7) * 0.03; }   // a cute head bob while they sit
+          else { head.rotation.set(0, 0, 0); torso.rotation.z = 0; }
+          if (this.walking) {                                                                  // walking / climbing swing
+            const sw = Math.sin(t * 8);
+            legL.th.rotation.x = sw * 0.6; legR.th.rotation.x = -sw * 0.6; legL.kn.rotation.x = Math.max(0, -sw) * 0.7; legR.kn.rotation.x = Math.max(0, sw) * 0.7;
+            armL.sh.rotation.set(-sw * 0.5, 0, 0.1); armR.sh.rotation.set(sw * 0.5, 0, -0.1); armL.el.rotation.set(-0.3, 0, 0); armR.el.rotation.set(-0.3, 0, 0);
+          }
+        } };
+    }
+    function buildPeak() {
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+      const c = new THREE.Color();
+      const L = new THREE.Vector3(0.55, 0.6, 0.5).normalize();      // rough light direction, for the facets
+      const mk = (top, bot, h, x, z, topY) => {
+        let g = new THREE.CylinderGeometry(top, bot, h, 7, 4);
+        const pa0 = g.attributes.position;
+        const hj = (x0, y0, z0, k) => { const hv = Math.sin(x0 * 12.9898 + y0 * 78.233 + z0 * 37.719 + k) * 43758.5453; return hv - Math.floor(hv) - 0.5; };   // same offset for duplicate (seam) vertices
+        for (let i = 0; i < pa0.count; i++) { const ox = pa0.getX(i), oy = pa0.getY(i), oz = pa0.getZ(i); pa0.setX(i, ox + hj(ox, oy, oz, x) * bot * 0.1); pa0.setZ(i, oz + hj(ox, oy, oz, z + 5) * bot * 0.1); }
+        g = g.toNonIndexed(); g.computeVertexNormals();
+        const pa = g.attributes.position, na = g.attributes.normal, col = new Float32Array(pa.count * 3);
+        for (let i = 0; i < pa.count; i += 3) {                       // one colour per face: crisp low-poly facets
+          const hw = topY - h + ((pa.getY(i) + pa.getY(i + 1) + pa.getY(i + 2)) / 3 + h / 2);     // world height of this face
+          const nl = Math.max(0, na.getX(i) * L.x + na.getY(i) * L.y + na.getZ(i) * L.z);
+          mountainFaceColor(hw, rand() - 0.5, c, 122, 156);
+          c.multiplyScalar(0.5 + 0.4 * nl);
+          for (let k = 0; k < 3; k++) { col[(i + k) * 3] = c.r; col[(i + k) * 3 + 1] = c.g; col[(i + k) * 3 + 2] = c.b; }
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const m = new THREE.Mesh(g, mat); m.position.set(x, topY - h / 2, z); scene.add(m);
+      };
+      const px = SUN_FLAT.x * PEAK_D, pz = SUN_FLAT.z * PEAK_D, tx = -SUN_FLAT.z, tz = SUN_FLAT.x;
+      mk(9, 130, 270, px, pz, PEAK_TOP);
+      const sx = px + tx * 150, sz = pz + tz * 150, sTop = PEAK_TOP - 36;
+      mk(6, 100, 220, sx, sz, sTop);
+      mk(5, 90, 200, px - tx * 140, pz - tz * 140, PEAK_TOP - 52);
+
+      // a small tarn on the shoulder's top, and a waterfall spilling down its tower-facing side
+      const water = new THREE.MeshBasicMaterial({ color: 0x78c4e2, fog: false });
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(4.8, 16), water);
+      pond.rotation.x = -Math.PI / 2; pond.position.set(sx, sTop + 0.6, sz); scene.add(pond);
+      const dl = Math.hypot(sx, sz), dx = -sx / dl, dz = -sz / dl;       // from the shoulder toward the tower
+      const wp = [], wi = [];
+      for (let j = 0; j <= 8; j++) {
+        const y = sTop - j * 10, r = 6 + 94 * (sTop - y) / 220 + 2.5, w = 1.3 + j * 0.18;
+        const cx = sx + dx * r, cz = sz + dz * r;
+        wp.push(cx - dz * w, y, cz + dx * w, cx + dz * w, y, cz - dx * w);
+        if (j < 8) { const k = j * 2; wi.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi);
+      scene.add(new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ color: 0xeaf7ff, fog: false, side: THREE.DoubleSide })));
+      const mist = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xf0f6ff, fog: false, transparent: true, opacity: 0.7 }));
+      const yb = sTop - 80, rb = 6 + 94 * 80 / 220 + 2.5;
+      mist.scale.set(11, 4, 11); mist.position.set(sx + dx * rb, yb, sz + dz * rb); scene.add(mist);
+    }
+    const earlySteps = [buildPeak, () => { guy = createGuy(); }];
+    const _gv = new THREE.Vector3(), _gd = new THREE.Vector3();
+    // ---- ending: the man takes a helicopter to the tower top, lowers a rope ladder, and they have a picnic ----
+    const faceAng = (dx, dz) => Math.atan2(-dz, dx);                  // heading for things that point along local +x
+    const angLerp = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
+    function buildHeli() {
+      const Mt = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true });
+      const mBody = Mt(0xe9e0cc, 0x2a2418), mRed = Mt(0xc4503f, 0x300f0a), mGlass = Mt(0x78b4e0, 0x1a3350), mDark = Mt(0x2a2d3a, 0x0a0b10);
+      [mBody, mRed].forEach((m) => addRim(m, 0.11));
+      const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      const add = (geo, m, x, y, z, par = inner) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); par.add(o); return o; };
+      add(new THREE.IcosahedronGeometry(1, 1), mBody, 0, 0, 0).scale.set(1.35, 0.8, 0.82);
+      add(new THREE.IcosahedronGeometry(0.62, 0), mGlass, 0.85, 0.1, 0).scale.set(1, 0.9, 0.95);
+      add(new THREE.BoxGeometry(2.3, 0.12, 1.72), mRed, 0, -0.05, 0);
+      const bg = new THREE.CylinderGeometry(0.1, 0.2, 2.4, 5); bg.rotateZ(Math.PI / 2);
+      add(bg, mBody, -2.2, 0.15, 0);
+      add(new THREE.BoxGeometry(0.5, 0.9, 0.06), mRed, -3.3, 0.5, 0).rotation.z = 0.3;
+      const tail = new THREE.Group(); tail.position.set(-3.3, 0.55, 0.1); inner.add(tail);
+      add(new THREE.BoxGeometry(0.7, 0.05, 0.05), mDark, 0, 0, 0, tail); add(new THREE.BoxGeometry(0.05, 0.7, 0.05), mDark, 0, 0, 0, tail);
+      add(new THREE.CylinderGeometry(0.07, 0.07, 0.45, 5), mDark, 0, 0.95, 0);
+      const rotor = new THREE.Group(); rotor.position.y = 1.2; inner.add(rotor);
+      add(new THREE.BoxGeometry(2.7, 0.04, 0.2), mDark, 0, 0, 0, rotor); add(new THREE.BoxGeometry(0.2, 0.04, 2.7), mDark, 0, 0, 0, rotor);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+      disc.rotation.x = -Math.PI / 2; rotor.add(disc);
+      for (const z of [-0.62, 0.62]) {
+        add(new THREE.BoxGeometry(2.2, 0.07, 0.07), mDark, 0, -0.95, z);
+        for (const x of [-0.5, 0.5]) add(new THREE.BoxGeometry(0.06, 0.5, 0.06), mDark, x, -0.7, z * 0.9);
+      }
+      const ladder = new THREE.Group(); ladder.position.set(0, -0.95, 0.64); ladder.visible = false; g.add(ladder);
+      const mRope = Mt(0xcbb58a, 0x2a2418), mRung = Mt(0x7a5a3a, 0x1a1208), LL = 5.5;
+      for (const x of [-0.22, 0.22]) add(new THREE.CylinderGeometry(0.018, 0.018, LL, 4), mRope, x, -LL / 2, 0, ladder);
+      for (let y = 0.35; y < LL; y += 0.4) add(new THREE.BoxGeometry(0.5, 0.035, 0.05), mRung, 0, -y, 0, ladder);
+      g.visible = false; scene.add(g);
+      return { g, inner, rotor, tail, ladder };
+    }
+    function buildPicnic() {
+      const g = new THREE.Group();
+      const Mt = (c, e = 0x000000) => new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true });
+      const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+      const [bc, bg] = newCanvas(256, 256);
+      bg.fillStyle = '#f3ece0'; bg.fillRect(0, 0, 256, 256); bg.fillStyle = 'rgba(200,70,60,0.75)';
+      for (let k = 0; k < 8; k += 2) { bg.fillRect(k * 32, 0, 32, 256); bg.fillRect(0, k * 32, 256, 32); }
+      add(new THREE.BoxGeometry(2.0, 0.04, 2.8), new THREE.MeshLambertMaterial({ map: canvasTex(bc, { repeat: false }) }), 0, 0.02, 0);
+      const Y = 0.04;
+      // kaya toast: golden bread, green pandan kaya, a slice of butter
+      const mBread = Mt(0xd6a35c, 0x2a1a08), mKaya = Mt(0x9aac45, 0x1e2408), mButter = Mt(0xf3dd7a, 0x3a3010);
+      add(new THREE.BoxGeometry(0.5, 0.025, 0.34), Mt(0xb8884e), -0.6, Y + 0.0125, -0.1);
+      [[-0.7, -0.17], [-0.7, -0.03], [-0.5, -0.1]].forEach(([x, z], k) => {
+        const yb = Y + 0.025;
+        add(new THREE.BoxGeometry(0.15, 0.03, 0.12), mBread, x, yb + 0.015, z);
+        add(new THREE.BoxGeometry(0.13, 0.014, 0.1), mKaya, x, yb + 0.037, z);
+        add(new THREE.BoxGeometry(0.15, 0.03, 0.12), mBread, x, yb + 0.059, z);
+        if (k < 2) add(new THREE.BoxGeometry(0.07, 0.016, 0.045), mButter, x + 0.02, yb + 0.083, z);
+      });
+      // satay: skewers of charred meat, peanut sauce, cucumber and onion
+      add(new THREE.CylinderGeometry(0.26, 0.24, 0.02, 10), Mt(0xf4efe6), 0.7, Y + 0.01, 0.15);
+      const mMeat = Mt(0x8a4620, 0x200e04), mChar = Mt(0x5e2e14), mStick = Mt(0xd7bd86);
+      for (let k = 0; k < 6; k++) {
+        const z = 0.15 + (k - 2.5) * 0.065;
+        add(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 4), mStick, 0.68, Y + 0.03, z, 0, 0, Math.PI / 2);
+        for (let q = 0; q < 3; q++) add(new THREE.BoxGeometry(0.055, 0.045, 0.05), (k + q) % 2 ? mMeat : mChar, 0.6 + q * 0.07, Y + 0.05, z);
+      }
+      add(new THREE.CylinderGeometry(0.09, 0.07, 0.05, 8), Mt(0xf4efe6), 0.7, Y + 0.025, -0.38);
+      add(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 8), Mt(0xb5702f, 0x2a1608), 0.7, Y + 0.052, -0.38);
+      for (let k = 0; k < 3; k++) { add(new THREE.BoxGeometry(0.045, 0.045, 0.045), k % 2 ? Mt(0x6fa04c) : Mt(0xc86a8a), 0.93, Y + 0.04, 0.05 + k * 0.1); }
+      // panna cotta with berry sauce, one for each of them
+      const mGlassC = Mt(0xdfeaf0, 0x1a2430), mCream = Mt(0xfff6e4, 0x2a2518), mSauce = Mt(0xa8283a, 0x2a0810), mBerry = Mt(0xc43a52), mMint = Mt(0x4d9a4a);
+      [[-0.35, 0.6], [0.35, -0.6]].forEach(([x, z]) => {
+        add(new THREE.CylinderGeometry(0.06, 0.045, 0.1, 8), mGlassC, x, Y + 0.05, z).material = mGlassC;
+        add(new THREE.CylinderGeometry(0.052, 0.04, 0.078, 8), mCream, x, Y + 0.05, z);
+        add(new THREE.SphereGeometry(0.05, 7, 4), mSauce, x, Y + 0.095, z).scale.set(1, 0.4, 1);
+        add(new THREE.SphereGeometry(0.02, 5, 4), mBerry, x + 0.02, Y + 0.12, z + 0.01);
+        add(new THREE.BoxGeometry(0.035, 0.006, 0.02), mMint, x - 0.015, Y + 0.115, z - 0.015, 0, 0.6, 0);
+      });
+      // iced Milo: tall glasses of chocolate malt with a straw and a dusting of powder, and the green tin
+      const mMilo = Mt(0x5a331c, 0x1c0e06), mPow = Mt(0x8a5a34), mStrawM = Mt(0xd94a4a, 0x300a0a), mTin = Mt(0x2f8a3e, 0x0a2410), mLid = Mt(0xe8e8e0);
+      [[0.4, 0.75], [-0.4, -0.75]].forEach(([x, z]) => {
+        add(new THREE.CylinderGeometry(0.055, 0.045, 0.16, 8), mGlassC, x, Y + 0.08, z);
+        add(new THREE.CylinderGeometry(0.047, 0.04, 0.13, 8), mMilo, x, Y + 0.075, z);
+        add(new THREE.CylinderGeometry(0.047, 0.047, 0.012, 8), mPow, x, Y + 0.145, z);
+        add(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 4), mStrawM, x + 0.02, Y + 0.14, z, 0, 0, -0.12);
+      });
+      add(new THREE.CylinderGeometry(0.075, 0.075, 0.15, 9), mTin, 0.85, Y + 0.075, -0.85);
+      add(new THREE.CylinderGeometry(0.078, 0.078, 0.02, 9), mLid, 0.85, Y + 0.16, -0.85);
+      add(new THREE.CylinderGeometry(0.077, 0.077, 0.04, 9), Mt(0xf2d04a), 0.85, Y + 0.075, -0.85);
+      // basket
+      add(new THREE.BoxGeometry(0.45, 0.26, 0.32), Mt(0x9a6a3a, 0x1a1008), -0.8, Y + 0.13, 1.2);
+      add(new THREE.TorusGeometry(0.16, 0.015, 4, 10, Math.PI), Mt(0x7a5028), -0.8, Y + 0.26, 1.2);
+      g.visible = false; scene.add(g);
+      return g;
+    }
+    const scaleAtDeck = (p) => THREE.MathUtils.clamp(7 * Math.sqrt(Math.hypot(p.x, p.y - SUMMIT_Y, p.z) / 440), 1, 7);
+    const _eP = new THREE.Vector3(), _eQ = new THREE.Vector3();
+    function endStart() {
+      const f = FACES[SUMMIT_FACE];
+      END.n = f.normal.clone(); END.tg = f.tangent.clone();
+      const W = (a, b, y) => new THREE.Vector3().addScaledVector(END.n, a).addScaledVector(END.tg, b).setY(y);
+      END.W = W;
+      END.peak = guy.root.position.clone();
+      END.perp = new THREE.Vector3(-SUN_FLAT.z, 0, SUN_FLAT.x);
+      END.hStart = END.peak.clone().addScaledVector(END.perp, 160).addScaledVector(SUN_FLAT, 80); END.hStart.y += 25;
+      END.hHover = END.peak.clone().addScaledVector(END.perp, 20); END.hHover.y += 5;
+      END.hov = W(-1.7, 0.6, SUMMIT_Y + 6.5);
+      END.away = END.hov.clone().addScaledVector(SUN_FLAT, 380); END.away.y += 90;
+      END.ladTop = END.hov.clone().addScaledVector(END.n, 0.52); END.ladTop.y = SUMMIT_Y + 5.5;
+      END.ladBot = END.ladTop.clone(); END.ladBot.y = SUMMIT_Y;
+      END.seatM = W(1.55, 1.0, SUMMIT_Y);
+      END.seatP.copy(W(1.55, -1.0, SUMMIT_Y + 0.86));
+      END.seatYaw = Math.atan2(-END.tg.x, -END.tg.z);
+      END.mid = W(1.55, 0, SUMMIT_Y + 0.6);
+      if (!END.heli) END.heli = buildHeli();
+      if (!END.props) END.props = buildPicnic();
+      END.props.position.copy(W(1.55, 0, SUMMIT_Y)); END.props.rotation.y = Math.atan2(-END.n.z, END.n.x);
+      END.hy = faceAng(-END.peak.x, -END.peak.z);
+      END.heli.g.visible = true; END.heli.g.position.copy(END.hStart);
+      END.active = true; END.et = 0; END.tgtOn = true;
+    }
+    function endCleanup() {
+      END.dirty = false; END.active = false; END.free = false; END.tgtOn = false; END.armAt = -1; END.et = 0;
+      if (END.heli) END.heli.g.visible = false;
+      if (END.props) END.props.visible = false;
+      if (guy) {
+        guy.root.position.copy(guy.homePos); guy.root.rotation.y = guy.homeRot; guy.root.scale.setScalar(7); guy.root.visible = true;
+        guy.walking = false; guy.bob = false; guy.noteK = 1; guy.lit(false);
+      }
+    }
+    function endRun(dt, t) {
+      const E = END, et = (E.et += dt), n = E.n, tg = E.tg, H = E.heli, G = guy, p = _eP;
+      const T1 = 2.8, T2 = 3.8, T3 = 8.8, TC0 = T3 + 0.8, TC1 = TC0 + 2.8, TW1 = TC1 + 2.5, TL = TC1 + 0.4;
+      let ht = faceAng(tg.x, tg.z), bank = 0;
+      if (et < T1) { const u = sstep(et, 0, T1), e = 1 - (1 - u) * (1 - u); p.lerpVectors(E.hStart, E.hHover, e); p.y += Math.sin(t * 2) * 0.3; ht = faceAng(-E.peak.x, -E.peak.z); bank = 0.1 * (1 - u); }
+      else if (et < T2) { p.copy(E.hHover); p.y += Math.sin(t * 2) * 0.5; ht = faceAng(-E.peak.x, -E.peak.z); }
+      else if (et < T3) {
+        const u = (et - T2) / (T3 - T2), e = u * u * (3 - 2 * u);
+        p.lerpVectors(E.hHover, E.hov, e); p.addScaledVector(E.perp, Math.sin(Math.PI * e) * 30); p.y += Math.sin(Math.PI * e) * 8;
+        ht = e < 0.8 ? faceAng(-p.x, -p.z) : faceAng(tg.x, tg.z); bank = -0.12 * Math.sin(Math.PI * e);
+      }
+      else if (et < TL) { p.copy(E.hov); p.y += Math.sin(t * 1.7) * 0.08; }
+      else { const u = Math.min(1, (et - TL) / 7); p.lerpVectors(E.hov, E.away, u * u); ht = faceAng(SUN_FLAT.x, SUN_FLAT.z); bank = -0.1; }
+      E.hy = angLerp(E.hy, ht, Math.min(1, dt * 3));
+      H.g.position.copy(p); H.g.rotation.y = E.hy; H.g.scale.setScalar(scaleAtDeck(p));
+      H.inner.rotation.z = THREE.MathUtils.lerp(H.inner.rotation.z, (et > T2 && et < T3 ? -0.14 : 0) + bank * 0.5, Math.min(1, dt * 3));
+      H.rotor.rotation.y += dt * 34; H.tail.rotation.z += dt * 50;
+      H.g.visible = et < TL + 7.2;
+      const lu = sstep(et, T3, T3 + 1.0) * (1 - sstep(et, TC1 + 0.4, TC1 + 1.4));
+      H.ladder.visible = lu > 0.01; H.ladder.scale.y = Math.max(0.001, lu);
+
+      // the man
+      const R = G.root;
+      if (et < T1) { G.update(dt, t, true, false); }
+      else if (et < T2) {                                                 // runs to the helicopter and climbs aboard
+        const u = (et - T1) / (T2 - T1);
+        _eQ.set(E.hHover.x, E.peak.y, E.hHover.z); R.position.lerpVectors(E.peak, _eQ, u);
+        R.rotation.y = Math.atan2(_eQ.x - E.peak.x, _eQ.z - E.peak.z); R.scale.setScalar(7 * (1 - sstep(u, 0.75, 1)) + 0.001);
+        G.walking = true; G.noteK = 1 - sstep(et, T1 + 0.3, T2); G.update(dt, t, true, false);
+      }
+      else if (et < TC0) { R.visible = false; G.noteK = 0; G.update(dt, t, true, false); }
+      else if (et < TC1) {                                                // down the rope ladder
+        if (!R.visible) { R.visible = true; G.lit(true); R.scale.setScalar(0.85); G.walking = true; }
+        const u = (et - TC0) / (TC1 - TC0);
+        R.position.set(E.ladTop.x - n.x * 0.12, THREE.MathUtils.lerp(E.ladTop.y - 0.2, E.ladBot.y, u), E.ladTop.z - n.z * 0.12);
+        R.rotation.y = Math.atan2(n.x, n.z); G.update(dt, t, true, false);
+      }
+      else if (et < TW1) {                                                // steps off and walks to his seat
+        const u = sstep(et, TC1, TW1);
+        R.position.lerpVectors(E.ladBot, E.seatM, u); R.position.y = SUMMIT_Y;
+        const wy = Math.atan2(E.seatM.x - E.ladBot.x, E.seatM.z - E.ladBot.z), fy = Math.atan2(-tg.x, -tg.z);
+        R.rotation.y = angLerp(wy, fy, sstep(et, TW1 - 0.7, TW1)); G.update(dt, t, true, false);
+      }
+      else { G.walking = false; G.bob = true; R.position.copy(E.seatM); R.rotation.y = Math.atan2(-tg.x, -tg.z); G.update(dt, t, false, false); }
+
+      if (et >= TC1) {                                                    // the picnic is laid out; she sits down; the view is hers
+        E.free = true; if (E.seatT < 0) E.seatT = 0;
+        E.props.visible = true; E.props.scale.setScalar(Math.max(0.01, sstep(et, TC1, TC1 + 0.8)));
+      }
+      if (et < T2) { E.target.copy(R.position); E.target.y += 6; }
+      else if (et < TC0) E.target.copy(p);
+      else if (et < TC1) { E.target.copy(R.position); E.target.y += 0.9; }
+      else E.target.copy(E.mid);
+    }
+    function updateGuy(dt, t) {
+      if (!guy) return;
+      if (!state.won) { if (END.dirty) endCleanup(); guy.update(dt, t, false, false); return; }
+      _gv.subVectors(_camLook, camera.position).normalize();
+      _gd.set(guy.root.position.x - camera.position.x, guy.root.position.y + 7 - camera.position.y, guy.root.position.z - camera.position.z).normalize();
+      if (!END.active) {
+        guy.update(dt, t, state.winT > 2.8, _gv.dot(_gd) > 0.9);
+        if (END.armAt < 0 && guy.swap >= 1) END.armAt = state.winT + 2.5;       // after "YOU'RE AMAZING" has had a moment
+        if ((END.armAt >= 0 && state.winT >= END.armAt) || state.winT > 24) endStart();
+        return;
+      }
+      endRun(dt, t);
+    }
+
+    // ---- squirrels: five per run, each waiting on a bar at its own height. Come close and it runs across the
+    //      bar (whichever hand it passes over lets go), then it is gone for good. ----
+    const SQ_N = 5, SQ_SPEED = 3.3;
+    const sqBody = new THREE.MeshLambertMaterial({ color: 0x9a5b34, emissive: 0x2a1408, flatShading: true });
+    const sqTail = new THREE.MeshLambertMaterial({ color: 0xd08a52, emissive: 0x3a200c, flatShading: true });
+    const sqDark = new THREE.MeshLambertMaterial({ color: 0x5c331c, emissive: 0x1a0c05, flatShading: true });
+    [sqBody, sqTail, sqDark].forEach((m) => addRim(m, 0.11));         // same rim as the tower; the sharp shapes already read well
+    const bangTex = (() => {
+      const [nc, ng] = newCanvas(128, 128);
+      ng.font = '900 100px system-ui, Arial, sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle';
+      ng.lineWidth = 12; ng.strokeStyle = '#3a0c06'; ng.strokeText('!!', 64, 68);
+      ng.fillStyle = '#ff5a36'; ng.fillText('!!', 64, 68);
+      return canvasTex(nc, { repeat: false });
+    })();
+    const squirrels = Array.from({ length: SQ_N }, () => {
+      const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      const b = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), sqBody); b.scale.set(1.9, 0.85, 0.95); inner.add(b);
+      const hg = new THREE.ConeGeometry(0.075, 0.24, 4); hg.rotateZ(-Math.PI / 2);                 // pointed snout, facing +x
+      const h = new THREE.Mesh(hg, sqBody); h.position.set(0.2, 0.05, 0); inner.add(h);
+      for (const z of [-0.045, 0.045]) {
+        const e = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 3), sqDark); e.position.set(0.15, 0.14, z); e.rotation.z = 0.2; inner.add(e);
+      }
+      const tail = new THREE.Group(); tail.position.set(-0.17, 0.04, 0); inner.add(tail);          // pivot at the rump
+      const tg = new THREE.ConeGeometry(0.11, 0.55, 4); tg.translate(0, 0.275, 0);                // a sharp, bushy spike
+      tail.add(new THREE.Mesh(tg, sqTail));
+      const bang = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+      bang.scale.set(0.3, 0.3, 1); bang.position.set(0.05, 0.5, 0); bang.renderOrder = 20; bang.visible = false; g.add(bang);
+      g.scale.setScalar(1.8); g.visible = false; scene.add(g);
+      return { g, inner, tail, bang, mode: 'gone', t: 0, sniff: 0, len: 1, face: 0, midY: 0, midT: 0, nrm: null, a: new THREE.Vector3(), b: new THREE.Vector3(), hit: [false, false] };
+    });
+    const _sqS = new THREE.Vector3(), _sqD = new THREE.Vector3();
+    // New random spots for this run: one bar per height band, on any face, far apart from each other.
+    function placeSquirrels() {
+      const y0 = 7, y1 = SUMMIT_Y - 6, band = (y1 - y0) / SQ_N;
+      for (let k = 0; k < SQ_N; k++) {
+        const q = squirrels[k];
+        q.mode = 'gone'; q.g.visible = false; q.bang.visible = false;
+        const pool = [];
+        for (let i = 0; i < grabBars.length; i++) {
+          const bar = grabBars[i];
+          if (bar.p1.distanceTo(bar.p2) < 1.2) continue;
+          const mx = (bar.p1.x + bar.p2.x) / 2, my = (bar.p1.y + bar.p2.y) / 2, mz = (bar.p1.z + bar.p2.z) / 2;
+          if (my < y0 + k * band || my > y0 + (k + 1) * band) continue;
+          const face = Math.abs(mz) >= Math.abs(mx) ? (mz > 0 ? 0 : 2) : (mx > 0 ? 1 : 3);
+          if (Math.max(Math.abs(mx), Math.abs(mz)) < TOWER_HALF_WIDTH - 0.4) continue;            // must sit on an outer face
+          pool.push({ bar, face, my, mt: mx * FACES[face].tangent.x + mz * FACES[face].tangent.z });
+        }
+        if (!pool.length) continue;
+        const c = pool[Math.floor(Math.random() * pool.length)];
+        const flip = Math.random() < 0.5;
+        q.a.copy(flip ? c.bar.p1 : c.bar.p2); q.b.copy(flip ? c.bar.p2 : c.bar.p1);
+        q.len = q.a.distanceTo(q.b); q.face = c.face; q.midY = c.my; q.midT = c.mt; q.nrm = FACES[c.face].normal;
+        q.t = 0; q.sniff = 0.5; q.hit[0] = q.hit[1] = false; q.mode = 'perch';
+        _sqD.subVectors(q.b, q.a).normalize();
+        q.g.rotation.y = Math.atan2(-_sqD.z, _sqD.x); q.inner.rotation.z = Math.asin(THREE.MathUtils.clamp(_sqD.y, -1, 1));
+        q.g.position.copy(q.a).addScaledVector(q.nrm, 0.1); q.g.position.y += 0.1;
+        q.g.visible = true;
+      }
+    }
+    placeSquirrels();
+    function knockHand(i) {
+      if (i === 0) { state.leftLatched = false; keys.KeyA = false; state.leftGrip = 0; state.leftExhausted = true; }
+      else { state.rightLatched = false; keys.KeyD = false; state.rightGrip = 0; state.rightExhausted = true; }
+      Sfx.release(); Sfx.chirp(); buzz(30); camKick = Math.max(camKick, 0.08);
+    }
+    function updateSquirrels(dt, timeSec, active, f) {
+      for (const q of squirrels) {
+        if (q.mode === 'gone') continue;
+        if (q.mode === 'perch') {
+          q.tail.rotation.z = 0.8 + Math.sin(timeSec * 3.5 + q.midY) * 0.3;               // idle tail, flicking
+          q.tail.rotation.x = Math.sin(timeSec * 2.3 + q.midY) * 0.25;
+          if (active && q.face === state.currentFace && Math.abs(q.midY - state.pos.y) < 3.5 &&
+              Math.abs(q.midT - state.planeOffset) < 4) { q.mode = 'run'; q.sniff = 1.0; }
+          continue;
+        }
+        if (!active) continue;                                                              // paused / summit: freeze
+        if (q.sniff > 0) q.sniff -= dt; else q.t += SQ_SPEED * dt / q.len;
+        q.bang.visible = q.sniff > 0;                                                       // "!!" warns just before the dash
+        if (q.bang.visible) { q.bang.position.y = 0.5 + Math.abs(Math.sin(timeSec * 14)) * 0.05; q.bang.material.opacity = Math.min(1, q.sniff * 4); }
+        const t = Math.min(1, q.t);
+        _sqS.lerpVectors(q.a, q.b, t).addScaledVector(q.nrm, 0.1); _sqS.y += 0.1;
+        const bob = q.sniff > 0 ? 0 : Math.abs(Math.sin(timeSec * 22)) * 0.03;
+        q.g.position.copy(_sqS); q.g.position.y += bob;
+        const agit = q.sniff > 0 ? 16 : 13;                                                 // tail lashes harder than before
+        q.tail.rotation.z = 0.8 + Math.sin(timeSec * agit) * 0.5;
+        q.tail.rotation.x = Math.sin(timeSec * agit * 0.7 + 1.3) * 0.4;
+        if (q.sniff <= 0) {
+          if (state.leftLatched && !q.hit[0] && _sqS.distanceTo(state.leftAnchor) < 0.38) { q.hit[0] = true; knockHand(0); }
+          if (state.rightLatched && !q.hit[1] && _sqS.distanceTo(state.rightAnchor) < 0.38) { q.hit[1] = true; knockHand(1); }
+        }
+        if (q.t >= 1) { q.mode = 'gone'; q.g.visible = false; q.bang.visible = false; }                             // across, and gone for good
+      }
+    }
+
     function updateVisualsAndCamera(timeSec, dt) {
       updateAtmosphere(dt, timeSec);
       const faceInfo = getFaceOrientation(state.currentFace);
       const live = started && !paused && !state.won;
+      if (state.won) {
+        state.walkT += dt;
+        const k = sstep(state.walkT, 0.2, 2.0);
+        state.pos.lerpVectors(state.walkFrom, state.walkTo, k);
+        state.pos.y += Math.sin(Math.PI * k) * 0.35;
+        END.sitK = 0;
+        if (END.seatT >= 0) {                                    // picnic: she walks to the blanket and sits
+          END.seatT += dt;
+          const m = sstep(END.seatT, 0, 1.6); END.sitK = sstep(END.seatT, 1.3, 2.2);
+          state.pos.lerpVectors(state.walkTo, END.seatP, m);
+          state.pos.y += Math.sin(Math.PI * m) * 0.12 - 0.5 * END.sitK;
+          state.rightLatched = false;
+        }
+        if (k > 0.75 && !state.rightLatched && END.seatT < 0) {
+          state.rightLatched = true;
+          state.rightAnchor.set(0, state.walkTo.y + 0.32, 0).addScaledVector(faceInfo.normal, 0.09);
+        }
+        const done = k >= 0.98;
+        state.leftFootGrounded = done; state.rightFootGrounded = done; state.isResting = done;
+      }
 
       // Strain: pulling with the body above the hands makes you tremble (more so as grip fades)
       let strainTarget = 0;
@@ -2257,17 +3201,20 @@
       const jA = 0.016 * strain;
       jitter.set(Math.sin(timeSec * 58) * jA, Math.sin(timeSec * 47 + 2) * jA * 0.7, Math.sin(timeSec * 41 + 4) * jA * 0.5);
       climberGroup.position.copy(state.pos).add(jitter);
-      bodyVisual.rotation.y = faceInfo.yaw;
-      bodyVisual.rotation.z = state.bodyLeanAngle;
+      let byaw = faceInfo.yaw;
+      if (END.seatT >= 0) { let dy = END.seatYaw - faceInfo.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); byaw = faceInfo.yaw + dy * sstep(END.seatT, 0.2, 1.4); }
+      bodyVisual.rotation.y = byaw;
+      bodyVisual.rotation.z = state.bodyLeanAngle + Math.sin(timeSec * 1.7 + 3.14) * 0.03 * END.sitK;
       bodyVisual.rotation.x = state.isResting ? 0.18 : 0.05;
       headGroup.rotation.x = -0.28;
-      headGroup.rotation.z = Math.sin(timeSec * 63) * 0.05 * strain;
+      headGroup.rotation.z = Math.sin(timeSec * 63) * 0.05 * strain + Math.sin(timeSec * 1.7) * 0.1 * END.sitK;
+      headGroup.rotation.x += Math.sin(timeSec * 3.4 + 1) * 0.05 * END.sitK;
 
       // Legs hang and sway gently when not standing
       const grounded = state.leftFootGrounded || state.rightFootGrounded;
       const sway = grounded ? 0 : Math.sin(timeSec * 1.5) * 0.07;
-      leftLegPivot.rotation.x = sway;
-      rightLegPivot.rotation.x = -sway;
+      leftLegPivot.rotation.x = sway + END.sitK * 1.4;
+      rightLegPivot.rotation.x = -sway + END.sitK * 1.4;
 
       // Long hair streams upward and fans out when falling
       const airborneFree = !grounded && !state.leftLatched && !state.rightLatched;
@@ -2291,6 +3238,8 @@
       depthFade.uFaceNormal.value.lerp(faceInfo.normal, Math.min(1, dt * 6)).normalize();
 
       updateTowerLights(timeSec);
+      updateSquirrels(dt, timeSec, live, faceInfo);
+      updateGuy(dt, timeSec);
 
       // Which bar each free hand would take
       updateTargetGlow(0, -1, live && !state.leftLatched  && !state.leftExhausted  && state.leftGrip  > 0, faceInfo, dt, timeSec);
@@ -2329,13 +3278,19 @@
       dirLight.position.set(-24, ty + 38, 28);
 
       // ---- camera: looks up so a red tower light is always in view ----------
-      camDistNow += ((camera.aspect < 0.9 ? 12.5 : 14.5) - camDistNow) * Math.min(1, dt * 3);   // a little closer on a tall screen
+      camDistNow += ((camera.aspect < 0.9 ? 8.2 : 9.8) - camDistNow) * Math.min(1, dt * 3);   // a little closer on a tall screen
       const camDist = camDistNow;
       _camDesiredPos.set(
-        state.pos.x + faceInfo.normal.x * camDist + faceInfo.tangent.x * 1.8,
+        state.pos.x + faceInfo.normal.x * camDist + faceInfo.tangent.x * 1.5,
         state.pos.y + 0.4 - camKick,
-        state.pos.z + faceInfo.normal.z * camDist + faceInfo.tangent.z * 1.8);
-      camera.position.lerp(_camDesiredPos, Math.min(1, dt * 8));
+        state.pos.z + faceInfo.normal.z * camDist + faceInfo.tangent.z * 1.5);
+      if (state.won && state.lookInit) {                 // summit: orbit her shoulder; she stays the pivot
+        const cy = Math.cos(state.lookYaw), sy = Math.sin(state.lookYaw), cpp = Math.cos(state.lookPitch), spp = Math.sin(state.lookPitch);
+        const D = 3.3;
+        _camDesiredPos.set(state.pos.x - cy * cpp * D - sy * 0.6, state.pos.y + 0.7 - spp * D, state.pos.z - sy * cpp * D + cy * 0.6);
+        if (_camDesiredPos.y < SUMMIT_Y + 0.8) _camDesiredPos.y = SUMMIT_Y + 0.8;
+        camera.position.lerp(_camDesiredPos, Math.min(1, dt * 3));
+      } else camera.position.lerp(_camDesiredPos, Math.min(1, dt * 8));
 
       // Nearest red light that is still above the climber
       let L = towerLights[towerLights.length - 1];
@@ -2355,18 +3310,35 @@
 
       const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
       _camLook.set(camera.position.x + (dx / hd) * cp * 10, camera.position.y + sp * 10, camera.position.z + (dz / hd) * cp * 10);
-      if (state.won) {                                   // finale: turn toward the rising sun
-        const wB = sstep(state.winT, 0.4, 3.6);
-        _sunLook.copy(sunDirNow); _sunLook.y -= 0.12;
-        _finDir.subVectors(_camLook, camera.position).normalize().lerp(_sunLook.normalize(), wB).normalize();
-        _camLook.copy(camera.position).addScaledVector(_finDir, 10);
+      if (state.won) {                                   // summit: ease toward the sun, then dragging looks around
+        if (!state.lookInit) {
+          _finDir.subVectors(_camLook, camera.position).normalize();
+          state.lookYaw = Math.atan2(_finDir.z, _finDir.x); state.lookPitch = Math.asin(_finDir.y); state.lookInit = true;
+        }
+        if (!state.userLook) {
+          const wB = sstep(state.winT, 0.3, 2.5) * Math.min(1, dt * 2.2);
+          let ty = Math.atan2(sunDirNow.z, sunDirNow.x), tp = 0.2;
+          if (END.tgtOn) {
+            _finDir.subVectors(END.target, camera.position); const L = Math.max(0.01, _finDir.length());
+            ty = Math.atan2(_finDir.z, _finDir.x); tp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_finDir.y / L, -1, 1)), -0.45, 1.0);
+          }
+          const dyaw = ((ty - state.lookYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          state.lookYaw += dyaw * wB; state.lookPitch += (tp - state.lookPitch) * wB;
+        }
+        const cpL = Math.cos(state.lookPitch);
+        _camLook.set(camera.position.x + Math.cos(state.lookYaw) * cpL * 10, camera.position.y + Math.sin(state.lookPitch) * 10, camera.position.z + Math.sin(state.lookYaw) * cpL * 10);
       }
       camera.lookAt(_camLook);
+      cullForeground();
+      updateVista(timeSec);
 
       // Sky follows the camera; sun glow sits low on the horizon
       skyDome.position.copy(camera.position);
       stars.position.copy(camera.position);
       sunGlow.position.copy(camera.position).addScaledVector(sunDirNow, 1000);
+      sunCore.position.copy(camera.position).addScaledVector(sunDirNow, 990);
+      moonCore.position.copy(camera.position).addScaledVector(MOON_DIR, 1000);
+      moonHalo.position.copy(moonCore.position);
 
       // ---- HUD (touch the DOM only when something changed) ----
       const altitude = Math.max(0, Math.min(SUMMIT_Y, state.pos.y - 0.86));
@@ -2399,7 +3371,7 @@
     const FIXED_DT = 1 / 120;   // physics runs at a fixed rate so the feel is the same at 30 or 144 fps
     let physAcc = 0;
     let frameErrorShown = false;
-    let perfAvg = 16.7, perfCool = 3000;   // smoothed frame time (ms); cool-down before the next resolution step
+    let perfAvg = 16.7, perfCool = 2500;   // smoothed frame time (ms); cool-down before the next resolution step
 
     function animate(now) {
       requestAnimationFrame(animate);
@@ -2411,15 +3383,16 @@
       if (started && !paused) {
         perfAvg += (Math.min(rawMs, 100) - perfAvg) * 0.05;
         perfCool -= rawMs;
-        if (perfCool <= 0 && perfAvg > 26 && pixelRatio > 0.8) {
-          pixelRatio = Math.max(0.8, pixelRatio - 0.15);
+        if (perfCool <= 0 && perfAvg > 22 && pixelRatio > 0.7) {
+          pixelRatio = Math.max(0.7, pixelRatio - 0.2);
           renderer.setPixelRatio(pixelRatio);
-          perfCool = 2000; perfAvg = 16.7;
+          perfCool = 1200; perfAvg = 16.7;
         }
       }
 
       try {
         if (started && !paused) {
+          if (IS_TOUCH) touchSteer(frameDt);
           physAcc += frameDt;
           let n = Math.floor(physAcc / FIXED_DT);
           if (n > 0) {
@@ -2439,7 +3412,7 @@
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      setLens();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
