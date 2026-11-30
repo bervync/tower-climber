@@ -185,6 +185,11 @@
     #summit-hud { position: absolute; z-index: 12; top: calc(66px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none;
       opacity: 0; transition: opacity 2.5s 3s; color: rgba(236,238,252,.84); text-shadow: 0 1px 8px rgba(8,12,40,.75); font: 500 15px 'Inter', sans-serif; letter-spacing: .08em; white-space: nowrap; font-variant-numeric: tabular-nums; }
     body.summit #summit-hud { opacity: 1; }
+    #look-hint { position: absolute; z-index: 12; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 1.2s;
+      color: rgba(236,238,252,.78); text-shadow: 0 1px 8px rgba(8,12,40,.75); font: 500 11px 'Inter', sans-serif; letter-spacing: .16em; white-space: nowrap; text-align: center; }
+    body.can-look #look-hint { opacity: 1; } body.looked #look-hint { opacity: 0; }
+    #look-hint svg { display: block; margin: 0 auto 5px; width: 34px; height: 14px; stroke: #fff; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; animation: lookNudge 2.4s ease-in-out infinite; }
+    @keyframes lookNudge { 0%,100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
     body.summit .alt-panel, body.summit #rest-status-box { opacity: 0; transition: opacity 1s; }
     .sm-dot { margin: 0 12px; opacity: .5; }
     .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 7px; stroke: #fff; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -273,9 +278,9 @@
           <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 26 · 30 Nov</div>
-        <div id="debug-btn" style="margin-top:8px;font-size:10px;letter-spacing:.14em;color:#8f87a6;cursor:pointer;text-decoration:underline">debug · fly</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 33 · 30 Nov</div>
       </div>
+      <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
 
     <!-- Portrait only on phones -->
@@ -292,6 +297,8 @@
         <button id="sound-btn" class="btn-ghost">Sound: on</button>
       </div>
     </div>
+
+    <div id="look-hint"><svg viewBox="0 0 34 14"><path d="M3 7h28M3 7l4-4M3 7l4 4M31 7l-4-4M31 7l-4 4"/></svg>drag to look around</div>
 
     <!-- Summit: quiet stats, the view stays free -->
     <div id="summit-hud">
@@ -790,11 +797,14 @@
     const TOWER_HALF_WIDTH = 2.2;
     const TIER_HEIGHT = 3.0;
     const NUM_TIERS = 18;
-    const SUMMIT_FACE = (() => {                                   // the only face that stays intact for the last 3 tiers
+    const SUMMIT_FACES = (() => {                                   // the two faces that look most toward the sun stay whole for the last 3 tiers
       const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];                // outward normals (x, z) of faces 0..3
-      let best = 0, bd = -9;
-      N.forEach((n, i) => { const d = -(n[0] * SUN_FLAT.x + n[1] * SUN_FLAT.z); if (d > bd) { bd = d; best = i; } });
-      return best;
+      return [0, 1, 2, 3].sort((a, b) => -(N[b][0] * SUN_FLAT.x + N[b][1] * SUN_FLAT.z) + (N[a][0] * SUN_FLAT.x + N[a][1] * SUN_FLAT.z)).slice(0, 2);
+    })();
+    const SUMMIT_FACE = SUMMIT_FACES[0];                           // the best of the two: the deck platform, the picnic and the ending use it
+    const FAR_CORNER = (() => {                                    // the corner between the two broken faces: no post and no stubs there
+      const [a, b] = SUMMIT_FACES, shared = b === (a + 1) % 4 ? b : a;
+      return (shared + 2) % 4;
     })();
     const SUMMIT_Y = NUM_TIERS * TIER_HEIGHT;
     document.getElementById('summit-height-text').textContent = `${SUMMIT_Y.toFixed(1)}m`;
@@ -903,7 +913,7 @@
     const _barQ = new THREE.Quaternion();
     const _barS = new THREE.Vector3(1, 1, 1);
 
-    function addGrabSegment(x1, y1, z1, x2, y2, z2, thickness, material) {
+    function addGrabSegment(x1, y1, z1, x2, y2, z2, thickness, material, solid = true) {
       const p1 = new THREE.Vector3(x1, y1, z1);
       const p2 = new THREE.Vector3(x2, y2, z2);
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
@@ -920,7 +930,7 @@
       if (!barBatches.has(material)) barBatches.set(material, []);
       barBatches.get(material).push(geo);
 
-      grabBars.push({ p1, p2 });
+      if (solid) grabBars.push({ p1, p2 });      // decoration-only bars are drawn but cannot be grabbed
     }
 
     function mergeGeometries(list) {
@@ -1334,23 +1344,25 @@
         const tierMat = isRedTier ? matRust : matCream;
 
         for (let c = 0; c < 4; c++) {
-          const skipCorner = (t === 9 && c === 1) || t >= NUM_TIERS - 3;      // top 3 tiers: no corner posts to shortcut up
+          const skipCorner = (t === 9 && c === 1);
           if (!skipCorner) {
             const [cx, cz] = corners[c];
-            addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat);
+            addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat, !(t >= NUM_TIERS - 3) || c === (FAR_CORNER + 2) % 4);   // up top only the corner between the two sun-facing faces can be held
           }
         }
 
         for (let f = 0; f < 4; f++) {
           const [xA, zA] = corners[f];
           const [xB, zB] = corners[(f + 1) % 4];
-          const isMissing = t >= NUM_TIERS - 3 ? f !== SUMMIT_FACE : missingFaceByTier[t] === f;   // one way up at the top
+          const topT = t >= NUM_TIERS - 3;
+          const isMissing = !topT && missingFaceByTier[t] === f;
+          const sol = !(topT && !SUMMIT_FACES.includes(f));     // top 3 tiers: the whole tower is drawn, but only the sun-facing faces can be climbed
 
           if (!isMissing) {
-            addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat);
-            addGrabSegment(xA, yMid, zA, xB, yMid, zB, 0.18, matSteel);
-            if (t % 2 === 0) addGrabSegment(xA, y0, zA, xB, y1, zB, 0.16, tierMat);
-            else             addGrabSegment(xB, y0, zB, xA, y1, zA, 0.16, tierMat);
+            addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat, sol);
+            addGrabSegment(xA, yMid, zA, xB, yMid, zB, 0.18, matSteel, sol);
+            if (t % 2 === 0) addGrabSegment(xA, y0, zA, xB, y1, zB, 0.16, tierMat, sol);
+            else             addGrabSegment(xB, y0, zB, xA, y1, zA, 0.16, tierMat, sol);
           } else {
             const stubA = new THREE.Vector3(xA, y1, zA).lerp(new THREE.Vector3(xB, y1, zB), 0.18);
             const stubB = new THREE.Vector3(xB, y1, zB).lerp(new THREE.Vector3(xA, y1, zA), 0.18);
@@ -1371,9 +1383,24 @@
         });
       }
 
+      // Top 3 tiers: the two faces turned away from the sun are boarded up with planks, so it is clear they cannot be climbed
+      {
+        const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+        const yA = (NUM_TIERS - 3) * TIER_HEIGHT + 0.35, yB = NUM_TIERS * TIER_HEIGHT - 0.3;
+        const plankZ = new THREE.BoxGeometry(w * 2 + 0.25, 0.5, 0.09), plankX = new THREE.BoxGeometry(0.09, 0.5, w * 2 + 0.25);
+        for (let f = 0; f < 4; f++) {
+          if (SUMMIT_FACES.includes(f)) continue;
+          let k = 0;
+          for (let y = yA; y < yB; y += 0.62, k++) {
+            const o = w + 0.14 + (k % 2) * 0.02;
+            addMesh(N[f][0] ? plankX : plankZ, k % 3 === 1 ? matWoodTrim : matWood, N[f][0] * o, y, N[f][1] * o);
+          }
+        }
+      }
+
       // Summit deck + antenna mast
-      addPlatform(0, SUMMIT_Y, 0, 5.6, 0.45, 5.6, matWood, 0.5);
-      addMesh(roundedBoxGeo(5.8, 0.18, 5.8, 0.55), matWoodTrim, 0, SUMMIT_Y - 0.35, 0);
+      addPlatform(0, SUMMIT_Y, 0, 4.0, 0.45, 4.0, matWood, 0.4);          // just inside the top rail, so the bars sit around it instead of through it
+      addMesh(roundedBoxGeo(4.2, 0.18, 4.2, 0.45), matWoodTrim, 0, SUMMIT_Y - 0.35, 0);
 
       const MAST_TOP = SUMMIT_Y + 6.2;
       addMesh(new THREE.CylinderGeometry(0.08, 0.14, MAST_TOP - SUMMIT_Y, 8), matCreamPlain, 0, SUMMIT_Y + (MAST_TOP - SUMMIT_Y) / 2, 0, { receive: false });
@@ -1671,7 +1698,7 @@
       state.won = false;
       state.winT = 0;
       state.lookInit = false; state.userLook = false; state.walkT = 0;
-      document.body.classList.remove('summit');
+      document.body.classList.remove('summit', 'can-look', 'looked');
     }
 
     // The par card: only built when you reach the top, never shown during play.
@@ -1926,7 +1953,7 @@
       const dx = e.clientX - lookX, dy = e.clientY - lookY;
       lookX = e.clientX; lookY = e.clientY;
       if (!END.free) return;                                     // first the sun, the man, the helicopter and the picnic arrive
-      state.userLook = true;
+      state.userLook = true; document.body.classList.add('looked');
       state.lookYaw -= dx * 0.0045;
       state.lookPitch = THREE.MathUtils.clamp(state.lookPitch + dy * 0.0045, -0.5, 1.1);
     }
@@ -2104,21 +2131,21 @@
 
       return {
         init,
-        grip() {                                 // a soft tap on a metal bar: a few ringing, slightly inharmonic partials
-          const f = 880 + Math.random() * 260;
-          tone(f, f * 0.996, 0.42, 0.05, 'sine', 0.002);
-          tone(f * 1.59, f * 1.58, 0.26, 0.03, 'sine', 0.002);
-          tone(f * 2.76, f * 2.74, 0.16, 0.016, 'sine', 0.002);
-          tone(140, 105, 0.12, 0.03, 'sine', 0.006);
-          burst(3000, 2.5, 0.03, 0.02);
+        grip() {                                 // a low, round tap on a big metal tube: a few soft, slightly inharmonic partials
+          const f = 250 + Math.random() * 90;
+          tone(f, f * 0.995, 0.55, 0.075, 'sine', 0.003);
+          tone(f * 1.59, f * 1.58, 0.34, 0.032, 'sine', 0.003);
+          tone(f * 2.76, f * 2.74, 0.2, 0.012, 'sine', 0.003);
+          tone(95, 66, 0.16, 0.05, 'sine', 0.006);
+          burst(700, 1.2, 0.04, 0.02);
         },
-        release() {                              // a lighter, higher tick as the fingers leave the metal
-          const f = 1250 + Math.random() * 300;
-          tone(f, f * 0.995, 0.2, 0.022, 'sine', 0.002);
-          tone(f * 1.59, f * 1.58, 0.12, 0.012, 'sine', 0.002);
-          burst(3400, 3, 0.02, 0.012);
+        release() {                              // a lighter, softer tick as the fingers leave the metal
+          const f = 440 + Math.random() * 90;
+          tone(f, f * 0.995, 0.24, 0.035, 'sine', 0.003);
+          tone(f * 1.59, f * 1.58, 0.14, 0.012, 'sine', 0.003);
+          burst(900, 1.5, 0.025, 0.012);
         },
-        chirp()   { tone(1500, 1900, 0.09, 0.02, 'sine', 0.02); setTimeout(() => tone(1900, 1350, 0.12, 0.016, 'sine', 0.02), 90); },
+        chirp()   { tone(900, 1150, 0.09, 0.02, 'sine', 0.02); setTimeout(() => tone(1150, 820, 0.12, 0.016, 'sine', 0.02), 90); },
         land(impact) {
           const v = Math.min(0.3, impact * 0.025);
           tone(96, 50, 0.38, v * 0.7, 'sine', 0.025);
@@ -2782,8 +2809,8 @@
         ng.textAlign = 'center'; ng.textBaseline = 'middle';
         ng.fillStyle = '#0b0f2e'; ng.fillText(text, 256, 66);
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(nc, { repeat: false }), transparent: true, opacity: 0, depthWrite: false, fog: false }));
-        sp.scale.set(60, 15, 1);
-        sp.position.set(root.position.x, PEAK_TOP + 26, root.position.z);
+        sp.scale.set(100, 25, 1);
+        sp.position.set(root.position.x, PEAK_TOP + 34, root.position.z);
         scene.add(sp);
         return sp;
       };
@@ -2963,11 +2990,86 @@
       add(new THREE.CylinderGeometry(0.075, 0.075, 0.15, 9), mTin, 0.85, Y + 0.075, -0.85);
       add(new THREE.CylinderGeometry(0.078, 0.078, 0.02, 9), mLid, 0.85, Y + 0.16, -0.85);
       add(new THREE.CylinderGeometry(0.077, 0.077, 0.04, 9), Mt(0xf2d04a), 0.85, Y + 0.075, -0.85);
+      // two parachute packs, one beside each of them
+      const strap = Mt(0x24222c);
+      const [pc, pg] = newCanvas(128, 128);
+      pg.fillStyle = '#f2d04a'; pg.fillRect(0, 0, 128, 128);
+      pg.fillStyle = '#c4503f'; pg.beginPath(); pg.arc(64, 56, 44, Math.PI, 0); pg.closePath(); pg.fill();            // canopy
+      pg.fillStyle = '#f6efe0'; for (const x of [-22, 22]) { pg.beginPath(); pg.moveTo(64 + x * 0.1, 56); pg.quadraticCurveTo(64 + x, 20, 64 + x * 2, 56); pg.closePath(); pg.fill(); }
+      pg.strokeStyle = '#24222c'; pg.lineWidth = 3; pg.beginPath(); for (const x of [-44, -15, 15, 44]) { pg.moveTo(64 + x, 56); pg.lineTo(64, 92); } pg.stroke();
+      pg.fillStyle = '#24222c'; pg.beginPath(); pg.arc(64, 96, 6, 0, Math.PI * 2); pg.fill();
+      pg.font = '700 15px system-ui, Arial, sans-serif'; pg.textAlign = 'center'; pg.fillText('PARACHUTE', 64, 120);
+      const patchMat = new THREE.MeshLambertMaterial({ map: canvasTex(pc, { repeat: false }), emissive: 0x2a2410 });
+      [[-0.3, 1.78, 0xe0702f, 0.1], [0.4, -1.78, 0x2f9aa6, -0.12]].forEach(([x, z, c, tilt]) => {
+        const mp = Mt(c, 0x200c04); addRim(mp, 0.11);
+        add(new THREE.BoxGeometry(0.5, 0.62, 0.26), mp, x, 0.31, z, 0, tilt, 0.05);
+        add(new THREE.BoxGeometry(0.52, 0.12, 0.28), Mt(0xf0e8d8, 0x1a1810), x, 0.64, z, 0, tilt, 0.05);
+        add(new THREE.BoxGeometry(0.06, 0.55, 0.28), strap, x - 0.14, 0.3, z, 0, tilt, 0.05);
+        add(new THREE.BoxGeometry(0.06, 0.55, 0.28), strap, x + 0.14, 0.3, z, 0, tilt, 0.05);
+        add(new THREE.PlaneGeometry(0.3, 0.3), patchMat, x, 0.34, z + (z > 0 ? 0.135 : -0.135), 0, (z > 0 ? 0 : Math.PI) + tilt, 0.05);
+        add(new THREE.SphereGeometry(0.07, 6, 4), mp, x, 0.74, z);
+      });
       // basket
       add(new THREE.BoxGeometry(0.45, 0.26, 0.32), Mt(0x9a6a3a, 0x1a1008), -0.8, Y + 0.13, 1.2);
       add(new THREE.TorusGeometry(0.16, 0.015, 4, 10, Math.PI), Mt(0x7a5028), -0.8, Y + 0.26, 1.2);
       g.visible = false; scene.add(g);
       return g;
+    }
+    function buildMan() {
+      const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+      const mSkin = mat(0xc98d66, { emissive: 0x2a1812 }), mTee = mat(0x4f7fb5, { map: teeTex }), mCargo = mat(0x6d6a58, { map: cargoTex }),
+        mCargoD = mat(0x58554a), mHairM = mat(0x2a1a12, { emissive: 0x0a0604 });
+      [[mSkin, 0.25], [mTee, 0.3], [mCargo, 0.275], [mCargoD, 0.25], [mHairM, 0.4]].forEach(([m, a]) => addRim(m, a));
+      const mWhite = mat(0xf2eee6, { map: teeTex }), mShoeG = mat(0x8c8f98);
+      addRim(mWhite, 0.3); addRim(mShoeG, 0.225);
+      body.add(part(new THREE.CapsuleGeometry(0.26, 0.28, 4, 12), mTee, 0, 0.15, 0, 1.15, 1, 0.75));         // open blue overshirt
+      body.add(part(new THREE.BoxGeometry(0.22, 0.5, 0.03), mWhite, 0, 0.15, -0.198));                       // the white tee underneath
+      const neck = part(new THREE.CapsuleGeometry(0.045, 0.16, 4, 6), mWhite, 0, 0.42, -0.14); neck.rotation.z = Math.PI / 2; body.add(neck);   // its neckline
+      body.add(part(new THREE.SphereGeometry(1, 12, 8), mCargo, 0, -0.2, 0, 0.31, 0.15, 0.22));
+      const head = new THREE.Group(); head.position.set(0, 0.8, 0); body.add(head);
+      head.add(part(new THREE.SphereGeometry(0.23, 14, 12), mSkin, 0, 0, 0));
+      // soft wavy idol hair: volume on the crown, centre-parted curtain fringe above the eyes, waves past the ears, a layered nape
+      head.add(part(new THREE.SphereGeometry(0.262, 14, 6, 0, Math.PI * 2, 0, 0.98), mHairM, 0, 0.012, 0.025));
+      head.add(part(new THREE.SphereGeometry(0.262, 14, 8, Math.PI * 1.5 + 1.0, Math.PI * 2 - 2.0, 0.98, 1.15), mHairM, 0, 0.012, 0.03));
+      [-0.14, -0.07, 0.07, 0.14].forEach((x, k) => {                         // curtain bangs, swept outward
+        const y = 0.19 - Math.abs(x) * 0.12, z = -Math.sqrt(Math.max(0.0009, 0.245 * 0.245 - x * x - y * y));
+        const lock = part(new THREE.CapsuleGeometry(0.038, 0.07, 4, 6), mHairM, x, y, z);
+        lock.rotation.set(0.25, 0, Math.sign(x) * (0.5 + (k % 2) * 0.15)); head.add(lock);
+      });
+      for (const sx of [-1, 1]) {                                            // wavy side locks, alternating the curl direction
+        const a = part(new THREE.CapsuleGeometry(0.05, 0.1, 4, 6), mHairM, sx * 0.225, 0.02, -0.02); a.rotation.z = sx * 0.2; head.add(a);
+        const b = part(new THREE.CapsuleGeometry(0.048, 0.08, 4, 6), mHairM, sx * 0.205, -0.085, 0.03); b.rotation.z = -sx * 0.3; head.add(b);
+        const c = part(new THREE.SphereGeometry(0.055, 8, 6), mHairM, sx * 0.17, -0.15, 0.08); head.add(c);
+      }
+      for (let k = -3; k <= 3; k++) {                                        // layered, wavy nape
+        const d = part(new THREE.SphereGeometry(0.065, 8, 6), mHairM, k * 0.065, -0.07 - (k % 2 ? 0.035 : 0) - Math.abs(k) * 0.01, 0.19 - Math.abs(k) * 0.02);
+        head.add(d);
+      }
+      head.add(part(new THREE.SphereGeometry(0.02, 8, 6), matEye, -0.075, 0.035, -0.213));
+      head.add(part(new THREE.SphereGeometry(0.02, 8, 6), matEye, 0.075, 0.035, -0.213));
+      const sm = part(new THREE.TorusGeometry(0.058, 0.009, 6, 14, Math.PI), matEye, 0, -0.045, -0.214); sm.rotation.z = Math.PI; head.add(sm);
+      const mStud = mat(0xdfe3ea, { emissive: 0x3a3d44 });                    // two small silver studs over his right eye (70% size)
+      for (const [sx, sy] of [[0.115, 0.095], [0.138, 0.058]]) head.add(part(new THREE.SphereGeometry(0.0098, 6, 5), mStud, sx, sy, -Math.sqrt(0.0529 - sx * sx - sy * sy) - 0.002));
+      const mCheekM = mat(0xe8a39b, { emissive: 0x3a1c1a });                  // the same rosy cheeks as hers
+      head.add(part(new THREE.SphereGeometry(0.03, 8, 6), mCheekM, -0.125, -0.02, -0.188, 1, 0.7, 0.4));
+      head.add(part(new THREE.SphereGeometry(0.03, 8, 6), mCheekM, 0.125, -0.02, -0.188, 1, 0.7, 0.4));
+      const arm = (sx) => {
+        const pv = new THREE.Group(); pv.position.set(sx * 0.4, 0.4, 0); body.add(pv);
+        pv.add(part(new THREE.CapsuleGeometry(0.1, 0.16, 4, 8), mTee, 0, 0.15, 0));
+        pv.add(part(new THREE.CapsuleGeometry(0.082, 0.28, 4, 8), mSkin, 0, 0.47, 0));
+        pv.add(part(new THREE.SphereGeometry(0.11, 10, 8), mSkin, 0, 0.74, 0));
+        return pv;
+      };
+      const leg = (x) => {
+        const pv = new THREE.Group(); pv.position.set(x, -0.22, 0); body.add(pv);
+        pv.add(part(new THREE.CapsuleGeometry(0.125, 0.36, 4, 8), mCargo, 0, -0.3, 0));
+        pv.add(part(roundedBoxGeo(0.075, 0.18, 0.2, 0.03), mCargoD, Math.sign(x) * 0.125, -0.26, 0));
+        pv.add(part(new THREE.CylinderGeometry(0.132, 0.145, 0.06, 10), mCargoD, 0, -0.55, 0));
+        pv.add(part(new THREE.SphereGeometry(0.15, 10, 8), mShoeG, 0, -0.63, -0.06, 0.95, 0.7, 1.35));
+        return pv;
+      };
+      g.visible = false; scene.add(g);
+      return { g, body, head, armL: arm(-1), armR: arm(1), legL: leg(-0.19), legR: leg(0.19) };
     }
     const scaleAtDeck = (p) => THREE.MathUtils.clamp(7 * Math.sqrt(Math.hypot(p.x, p.y - SUMMIT_Y, p.z) / 440), 1, 7);
     const _eP = new THREE.Vector3(), _eQ = new THREE.Vector3();
@@ -2984,13 +3086,14 @@
       END.away = END.hov.clone().addScaledVector(SUN_FLAT, 380); END.away.y += 90;
       END.ladTop = END.hov.clone().addScaledVector(END.n, 0.52); END.ladTop.y = SUMMIT_Y + 5.5;
       END.ladBot = END.ladTop.clone(); END.ladBot.y = SUMMIT_Y;
-      END.seatM = W(1.55, 1.0, SUMMIT_Y);
-      END.seatP.copy(W(1.55, -1.0, SUMMIT_Y + 0.86));
+      END.seatM = W(1.1, 0.9, SUMMIT_Y);
+      END.seatP.copy(W(1.1, -0.9, SUMMIT_Y + 0.86));
       END.seatYaw = Math.atan2(-END.tg.x, -END.tg.z);
-      END.mid = W(1.55, 0, SUMMIT_Y + 0.6);
+      END.mid = W(1.1, 0, SUMMIT_Y + 0.6);
       if (!END.heli) END.heli = buildHeli();
       if (!END.props) END.props = buildPicnic();
-      END.props.position.copy(W(1.55, 0, SUMMIT_Y)); END.props.rotation.y = Math.atan2(-END.n.z, END.n.x);
+      if (!END.man) END.man = buildMan();
+      END.props.position.copy(W(1.1, 0, SUMMIT_Y)); END.props.rotation.y = Math.atan2(-END.n.z, END.n.x);
       END.hy = faceAng(-END.peak.x, -END.peak.z);
       END.heli.g.visible = true; END.heli.g.position.copy(END.hStart);
       END.active = true; END.et = 0; END.tgtOn = true;
@@ -2999,6 +3102,7 @@
       END.dirty = false; END.active = false; END.free = false; END.tgtOn = false; END.armAt = -1; END.et = 0;
       if (END.heli) END.heli.g.visible = false;
       if (END.props) END.props.visible = false;
+      if (END.man) END.man.g.visible = false;
       if (guy) {
         guy.root.position.copy(guy.homePos); guy.root.rotation.y = guy.homeRot; guy.root.scale.setScalar(7); guy.root.visible = true;
         guy.walking = false; guy.bob = false; guy.noteK = 1; guy.lit(false);
@@ -3034,28 +3138,40 @@
         R.rotation.y = Math.atan2(_eQ.x - E.peak.x, _eQ.z - E.peak.z); R.scale.setScalar(7 * (1 - sstep(u, 0.75, 1)) + 0.001);
         G.walking = true; G.noteK = 1 - sstep(et, T1 + 0.3, T2); G.update(dt, t, true, false);
       }
-      else if (et < TC0) { R.visible = false; G.noteK = 0; G.update(dt, t, true, false); }
-      else if (et < TC1) {                                                // down the rope ladder
-        if (!R.visible) { R.visible = true; G.lit(true); R.scale.setScalar(0.85); G.walking = true; }
-        const u = (et - TC0) / (TC1 - TC0);
-        R.position.set(E.ladTop.x - n.x * 0.12, THREE.MathUtils.lerp(E.ladTop.y - 0.2, E.ladBot.y, u), E.ladTop.z - n.z * 0.12);
-        R.rotation.y = Math.atan2(n.x, n.z); G.update(dt, t, true, false);
+      else { R.visible = false; G.noteK = 0; G.update(dt, t, true, false); }
+      if (et >= TC0) {                                                    // swapped for the player-style model once he is on the ladder
+        const M = E.man;
+        const hang = sstep(et, TC1, TC1 + 0.5), sit = sstep(et, TW1 - 0.4, TW1 + 0.5);
+        M.g.visible = true;
+        if (et < TC1) {
+          const u = (et - TC0) / (TC1 - TC0);
+          M.g.position.set(E.ladTop.x - n.x * 0.12, THREE.MathUtils.lerp(SUMMIT_Y + 4.6, SUMMIT_Y + 0.9, u), E.ladTop.z - n.z * 0.12);
+          M.g.rotation.y = Math.atan2(-n.x, -n.z);
+        } else if (et < TW1) {
+          const w = sstep(et, TC1, TW1);
+          M.g.position.set(THREE.MathUtils.lerp(E.ladBot.x - n.x * 0.12, E.seatM.x, w), SUMMIT_Y + 0.9, THREE.MathUtils.lerp(E.ladBot.z - n.z * 0.12, E.seatM.z, w));
+          const wy = Math.atan2(-(E.seatM.x - E.ladBot.x), -(E.seatM.z - E.ladBot.z)), fy = Math.atan2(tg.x, tg.z);
+          M.g.rotation.y = angLerp(wy, fy, sstep(et, TW1 - 0.7, TW1));
+        } else { M.g.position.set(E.seatM.x, SUMMIT_Y + 0.9, E.seatM.z); M.g.rotation.y = Math.atan2(tg.x, tg.z); }
+        M.g.position.y -= 0.5 * sit;
+        const cl = 1 - hang;
+        for (const [pv, sx] of [[M.armL, -1], [M.armR, 1]]) {
+          pv.rotation.set(THREE.MathUtils.lerp(-0.35 + Math.sin(t * 3 + (sx > 0 ? 0 : Math.PI)) * 0.2 * cl, 0.6 * sit, hang), 0,
+            THREE.MathUtils.lerp(sx > 0 ? -0.15 : 0.15, sx > 0 ? Math.PI + 0.12 : Math.PI - 0.12, hang));
+        }
+        M.legL.rotation.x = Math.sin(t * 3) * 0.35 * cl + 1.4 * sit; M.legR.rotation.x = -Math.sin(t * 3) * 0.35 * cl + 1.4 * sit;
+        M.head.rotation.z = Math.sin(t * 1.7 + 3.14) * 0.1 * sit; M.head.rotation.x = Math.sin(t * 3.4) * 0.05 * sit;   // the same cute bob as hers
+        M.body.rotation.z = Math.sin(t * 1.7) * 0.03 * sit;
       }
-      else if (et < TW1) {                                                // steps off and walks to his seat
-        const u = sstep(et, TC1, TW1);
-        R.position.lerpVectors(E.ladBot, E.seatM, u); R.position.y = SUMMIT_Y;
-        const wy = Math.atan2(E.seatM.x - E.ladBot.x, E.seatM.z - E.ladBot.z), fy = Math.atan2(-tg.x, -tg.z);
-        R.rotation.y = angLerp(wy, fy, sstep(et, TW1 - 0.7, TW1)); G.update(dt, t, true, false);
-      }
-      else { G.walking = false; G.bob = true; R.position.copy(E.seatM); R.rotation.y = Math.atan2(-tg.x, -tg.z); G.update(dt, t, false, false); }
 
       if (et >= TC1) {                                                    // the picnic is laid out; she sits down; the view is hers
+        if (!E.free) document.body.classList.add('can-look');
         E.free = true; if (E.seatT < 0) E.seatT = 0;
-        E.props.visible = true; E.props.scale.setScalar(Math.max(0.01, sstep(et, TC1, TC1 + 0.8)));
+        E.props.visible = true; E.props.scale.setScalar(Math.max(0.01, 0.88 * sstep(et, TC1, TC1 + 0.8)));
       }
       if (et < T2) { E.target.copy(R.position); E.target.y += 6; }
       else if (et < TC0) E.target.copy(p);
-      else if (et < TC1) { E.target.copy(R.position); E.target.y += 0.9; }
+      else if (et < TC1) { E.target.copy(E.man.g.position); E.target.y += 0.6; }
       else E.target.copy(E.mid);
     }
     function updateGuy(dt, t) {
@@ -3166,6 +3282,7 @@
       }
     }
 
+    let shoulderNow = 0.6;
     function updateVisualsAndCamera(timeSec, dt) {
       updateAtmosphere(dt, timeSec);
       const faceInfo = getFaceOrientation(state.currentFace);
@@ -3284,10 +3401,11 @@
         state.pos.x + faceInfo.normal.x * camDist + faceInfo.tangent.x * 1.5,
         state.pos.y + 0.4 - camKick,
         state.pos.z + faceInfo.normal.z * camDist + faceInfo.tangent.z * 1.5);
+      shoulderNow += ((state.won && !state.userLook ? -0.6 : 0.6) - shoulderNow) * Math.min(1, dt * 2);
       if (state.won && state.lookInit) {                 // summit: orbit her shoulder; she stays the pivot
         const cy = Math.cos(state.lookYaw), sy = Math.sin(state.lookYaw), cpp = Math.cos(state.lookPitch), spp = Math.sin(state.lookPitch);
         const D = 3.3;
-        _camDesiredPos.set(state.pos.x - cy * cpp * D - sy * 0.6, state.pos.y + 0.7 - spp * D, state.pos.z - sy * cpp * D + cy * 0.6);
+        _camDesiredPos.set(state.pos.x - cy * cpp * D - sy * shoulderNow, state.pos.y + 0.7 - spp * D, state.pos.z - sy * cpp * D + cy * shoulderNow);
         if (_camDesiredPos.y < SUMMIT_Y + 0.8) _camDesiredPos.y = SUMMIT_Y + 0.8;
         camera.position.lerp(_camDesiredPos, Math.min(1, dt * 3));
       } else camera.position.lerp(_camDesiredPos, Math.min(1, dt * 8));
@@ -3317,10 +3435,10 @@
         }
         if (!state.userLook) {
           const wB = sstep(state.winT, 0.3, 2.5) * Math.min(1, dt * 2.2);
-          let ty = Math.atan2(sunDirNow.z, sunDirNow.x), tp = 0.2;
+          let ty = Math.atan2(sunDirNow.z, sunDirNow.x), tp = 0.12;
           if (END.tgtOn) {
             _finDir.subVectors(END.target, camera.position); const L = Math.max(0.01, _finDir.length());
-            ty = Math.atan2(_finDir.z, _finDir.x); tp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_finDir.y / L, -1, 1)), -0.45, 1.0);
+            ty = Math.atan2(_finDir.z, _finDir.x); tp = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_finDir.y / L, -1, 1)) - (END.free ? 0.04 : END.et < 9.6 ? 0.14 : 0.08), -0.45, 1.0);
           }
           const dyaw = ((ty - state.lookYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
           state.lookYaw += dyaw * wB; state.lookPitch += (tp - state.lookPitch) * wB;
