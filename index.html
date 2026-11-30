@@ -171,6 +171,24 @@
   </style>
 </head>
 <body>
+  <script>
+    (function () {
+      var box = null;
+      function show(m) {
+        if (!box) {
+          box = document.createElement('div');
+          box.style.cssText = 'position:fixed;left:10px;right:10px;bottom:10px;max-height:50%;overflow:auto;z-index:999;background:rgba(20,14,40,.95);color:#f4e9ee;font:12px/1.5 ui-monospace,Menlo,monospace;padding:12px 14px;border-radius:12px;white-space:pre-wrap;user-select:text;-webkit-user-select:text';
+          box.textContent = 'Something went wrong (tap to close). Please send this text:\n\n';
+          box.onclick = function () { box.remove(); box = null; };
+          document.body.appendChild(box);
+        }
+        box.textContent += m + '\n\n';
+      }
+      window.__showErr = show;
+      window.addEventListener('error', function (e) { show('Error: ' + e.message + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno : '')); });
+      window.addEventListener('unhandledrejection', function (e) { show('Error: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)); });
+    })();
+  </script>
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
     <div id="vignette"></div>
@@ -320,6 +338,8 @@
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = !LOW;
+    if (!window.WebGL2RenderingContext && window.__showErr) window.__showErr('This browser does not support WebGL 2, which the game needs.');
+    renderer.debug.onShaderError = (gl, program) => { if (window.__showErr) window.__showErr('Shader error: ' + String(gl.getProgramInfoLog(program) || '').slice(0, 400)); };
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; pauseGame(); });
     canvas.addEventListener('webglcontextrestored', () => { contextLost = false; });
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2377,6 +2397,7 @@
     let lastTime = performance.now();
     const FIXED_DT = 1 / 120;   // physics runs at a fixed rate so the feel is the same at 30 or 144 fps
     let physAcc = 0;
+    let frameErrorShown = false;
     let perfAvg = 16.7, perfCool = 3000;   // smoothed frame time (ms); cool-down before the next resolution step
 
     function animate(now) {
@@ -2396,18 +2417,22 @@
         }
       }
 
-      if (started && !paused) {
-        physAcc += frameDt;
-        let n = Math.floor(physAcc / FIXED_DT);
-        if (n > 0) {
-          physAcc -= n * FIXED_DT;
-          if (n > 8) n = 8;
-          const mx = mouseDX / n, my = mouseDY / n;     // this frame's mouse movement, shared over the steps
-          mouseDX = 0; mouseDY = 0;
-          for (let i = 0; i < n; i++) updateClimberPhysics(FIXED_DT, mx, my);
+      try {
+        if (started && !paused) {
+          physAcc += frameDt;
+          let n = Math.floor(physAcc / FIXED_DT);
+          if (n > 0) {
+            physAcc -= n * FIXED_DT;
+            if (n > 8) n = 8;
+            const mx = mouseDX / n, my = mouseDY / n;     // this frame's mouse movement, shared over the steps
+            mouseDX = 0; mouseDY = 0;
+            for (let i = 0; i < n; i++) updateClimberPhysics(FIXED_DT, mx, my);
+          }
         }
+        updateVisualsAndCamera(now / 1000, paused ? 0 : frameDt);
+      } catch (err) {
+        if (!frameErrorShown) { frameErrorShown = true; if (window.__showErr) window.__showErr('Frame error: ' + (err && err.stack ? err.stack : err)); }
       }
-      updateVisualsAndCamera(now / 1000, paused ? 0 : frameDt);
       if (!contextLost) renderer.render(scene, camera);
     }
 
@@ -2417,10 +2442,13 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    // This module finishes loading after an awaited import, so the page's load event may already have
+    // fired: start the loop directly instead of waiting for it.
     if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      const regSW = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+      if (document.readyState === 'complete') regSW(); else window.addEventListener('load', regSW);
     }
-    window.onload = function () { animate(performance.now()); };
+    animate(performance.now());
   </script>
 </body>
 </html>
