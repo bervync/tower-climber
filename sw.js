@@ -1,5 +1,5 @@
 // Offline cache for The Long Climb. Bump CACHE when you change any file so phones pick up the update.
-const CACHE = 'long-climb-v2';
+const CACHE = 'long-climb-v42';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const OPTIONAL = ['./three.module.js', 'https://unpkg.com/three@0.160.0/build/three.module.js'];
 
