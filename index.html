@@ -281,7 +281,7 @@
           <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 46 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 47 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -1344,6 +1344,18 @@
       const BF1 = (SUMMIT_FACES[0] + 2) % 4, BF2 = (SUMMIT_FACES[1] + 2) % 4;
       const boardStretches = [{ f: BF1, t0: 20, t1: 23 }, { f: BF2, t0: 23, t1: 26 }];
       const boarded = (t, f) => boardStretches.some((b) => b.f === f && t >= b.t0 && t < b.t1);
+      // Corner poles: a pole is boarded up for two tiers at a time (staggered around the tower), and the face bars within a metre of it
+      // are cut back too, so a corner can't be climbed all the way: she has to move onto the faces and around.
+      const cornerBlocked = (t, c) => t >= 2 && t <= NUM_TIERS - 4 && (Math.floor(t / 2) + c) % 3 === 0;
+      const TRIM = 0.95 / (2 * w);
+      const fbar = (xA, yA, zA, xB, yB, zB, th, mat, sol, tA, tB) => {       // a face bar whose ends near blocked corners can't be held
+        if (!tA && !tB) { addGrabSegment(xA, yA, zA, xB, yB, zB, th, mat, sol); return; }
+        const L = (u) => [xA + (xB - xA) * u, yA + (yB - yA) * u, zA + (zB - zA) * u];
+        const s0 = tA ? TRIM : 0, s1 = tB ? 1 - TRIM : 1;
+        addGrabSegment(...L(s0), ...L(s1), th, mat, sol);
+        if (tA) addGrabSegment(xA, yA, zA, ...L(s0), th, mat, false);
+        if (tB) addGrabSegment(...L(s1), xB, yB, zB, th, mat, false);
+      };
       const rpDims = (face) => ({ width: face % 2 ? 1.5 : 3.4, depth: face % 2 ? 3.4 : 1.5 });
       const restPlatforms = [
         { tier: 3,  face: 0, width: 3.4, depth: 1.5 },
@@ -1365,11 +1377,12 @@
         const isRedTier = Math.floor(t / 2) % 2 === 0;
         const tierMat = isRedTier ? matRust : matCream;
 
+        const bc = [0, 1, 2, 3].map((c) => cornerBlocked(t, c));
         for (let c = 0; c < 4; c++) {
           const skipCorner = (t === 9 && c === 1);
           if (!skipCorner) {
             const [cx, cz] = corners[c];
-            addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat, !(t >= NUM_TIERS - 3) || c === (FAR_CORNER + 2) % 4);   // up top only the corner between the two sun-facing faces can be held
+            addGrabSegment(cx, y0, cz, cx, y1, cz, 0.34, tierMat, (!(t >= NUM_TIERS - 3) || c === (FAR_CORNER + 2) % 4) && !bc[c]);   // up top only the corner between the two sun-facing faces can be held
           }
         }
 
@@ -1381,15 +1394,16 @@
           const sol = !(topT && !SUMMIT_FACES.includes(f)) && !boarded(t, f);     // top 3 tiers: the whole tower is drawn, but only the sun-facing faces can be climbed
 
           if (!isMissing) {
-            addGrabSegment(xA, y1, zA, xB, y1, zB, 0.24, tierMat, sol);
-            addGrabSegment(xA, yMid, zA, xB, yMid, zB, 0.18, matSteel, sol);
-            if (t % 2 === 0) addGrabSegment(xA, y0, zA, xB, y1, zB, 0.16, tierMat, sol);
-            else             addGrabSegment(xB, y0, zB, xA, y1, zA, 0.16, tierMat, sol);
+            const bA = bc[f], bB = bc[(f + 1) % 4];
+            fbar(xA, y1, zA, xB, y1, zB, 0.24, tierMat, sol, bA, bB);
+            fbar(xA, yMid, zA, xB, yMid, zB, 0.18, matSteel, sol, bA, bB);
+            if (t % 2 === 0) fbar(xA, y0, zA, xB, y1, zB, 0.16, tierMat, sol, bA, bB);
+            else             fbar(xB, y0, zB, xA, y1, zA, 0.16, tierMat, sol, bB, bA);
           } else {
             const stubA = new THREE.Vector3(xA, y1, zA).lerp(new THREE.Vector3(xB, y1, zB), 0.18);
             const stubB = new THREE.Vector3(xB, y1, zB).lerp(new THREE.Vector3(xA, y1, zA), 0.18);
-            addGrabSegment(xA, y1, zA, stubA.x, stubA.y, stubA.z, 0.24, tierMat);
-            addGrabSegment(xB, y1, zB, stubB.x, stubB.y, stubB.z, 0.24, tierMat);
+            addGrabSegment(xA, y1, zA, stubA.x, stubA.y, stubA.z, 0.24, tierMat, !bc[f]);
+            addGrabSegment(xB, y1, zB, stubB.x, stubB.y, stubB.z, 0.24, tierMat, !bc[(f + 1) % 4]);
           }
         }
 
@@ -1423,6 +1437,23 @@
         };
         for (let f = 0; f < 4; f++) if (!SUMMIT_FACES.includes(f)) board(f, (NUM_TIERS - 3) * TIER_HEIGHT + 0.35, NUM_TIERS * TIER_HEIGHT - 0.3);
         boardStretches.forEach((b) => board(b.f, b.t0 * TIER_HEIGHT + 0.35, b.t1 * TIER_HEIGHT - 0.3));
+        // wooden boards wrapped round each blocked corner: a cuff on the pole plus an arm along each face
+        const cuff = new THREE.BoxGeometry(0.62, 0.5, 0.62), armX = new THREE.BoxGeometry(1.15, 0.5, 0.09), armZ = new THREE.BoxGeometry(0.09, 0.5, 1.15);
+        const put = (pm, g, x, y, z) => { const pg = g.clone(); pg.translate(x, y, z); if (!barBatches.has(pm)) barBatches.set(pm, []); barBatches.get(pm).push(pg); };
+        for (let t = 2; t <= NUM_TIERS - 4; t++) for (let c = 0; c < 4; c++) {
+          if (!cornerBlocked(t, c)) continue;
+          const [cx, cz] = corners[c];
+          const arms = [[c, (c + 1) % 4], [(c + 3) % 4, (c + 3) % 4]].map(([f, other]) => {
+            const [ox, oz] = corners[other === c ? (c + 1) % 4 : other], dx = Math.sign(ox - cx) * (Math.abs(ox - cx) > 0.1 ? 1 : 0), dz = Math.sign(oz - cz) * (Math.abs(oz - cz) > 0.1 ? 1 : 0);
+            return { f, dx, dz };
+          });
+          let k = 0;
+          for (let y = t * TIER_HEIGHT + 0.35; y < (t + 1) * TIER_HEIGHT - 0.3; y += 0.62, k++) {
+            const pm = (k + c) % 3 === 1 ? matWoodTrim : matWood, off = 0.14 + (k % 2) * 0.02;
+            put(pm, cuff, cx + Math.sign(cx) * 0.06, y, cz + Math.sign(cz) * 0.06);
+            arms.forEach(({ f, dx, dz }) => put(pm, dx ? armX : armZ, cx + dx * 0.475 + N[f][0] * off, y, cz + dz * 0.475 + N[f][1] * off));
+          }
+        }
       }
 
       // Summit deck + antenna mast
@@ -3439,24 +3470,32 @@
       });
     }
     // ---- soft fireworks far off in the dawn sky once she reaches the top: pastel bursts, one Points object, no light cost ----
-    const FW_P = 70, FW_N = 7, FW_COLORS = [[1, 0.3, 0.45], [1, 0.58, 0.15], [1, 0.9, 0.25], [0.3, 1, 0.5], [0.25, 0.9, 1], [0.5, 0.45, 1], [1, 0.35, 0.9]];   // bright, saturated colours
+    const FW_P = 70, FW_N = 9, FW_COLORS = [[1, 0.3, 0.45], [1, 0.58, 0.15], [1, 0.9, 0.25], [0.3, 1, 0.5], [0.25, 0.9, 1], [0.5, 0.45, 1], [1, 0.35, 0.9]];   // bright, saturated colours
     let fw = null;
     const _fwD = new THREE.Vector3();
     function fireworksBuild() {
       const pos = new Float32Array(FW_N * FW_P * 3), col = new Float32Array(FW_N * FW_P * 3);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 6, map: glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, sizeAttenuation: true }));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: LOW ? 8 : 6, map: glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, sizeAttenuation: true }));
       pts.frustumCulled = false; pts.visible = false; scene.add(pts);
       fw = { pts, pos, col, on: false, clock: 0, next: 1.5, dirty: false,
         bursts: Array.from({ length: FW_N }, () => ({ act: false, phase: 0, t: 0, launch: new THREE.Vector3(), apex: new THREE.Vector3(), c: FW_COLORS[0], c2: FW_COLORS[1], p: new Float32Array(FW_P * 3), v: new Float32Array(FW_P * 3) })) };
     }
     function fireworksSpawn() {
       const b = fw.bursts.find((x) => !x.act); if (!b) return;
-      // all around: about half of them in front of wherever the camera is looking, the rest anywhere on the full circle
+      // on a narrow (portrait) screen the view only covers a slice of the sky, so most bursts are aimed into the view; otherwise about half are
       camera.getWorldDirection(_fwD);
-      const a = Math.random() < 0.5 ? Math.atan2(_fwD.z, _fwD.x) + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2, d = 160 + Math.random() * 100;
-      b.apex.set(Math.cos(a) * d, SUMMIT_Y + 70 + Math.random() * 100, Math.sin(a) * d);
+      const asp = Number.isFinite(camera.aspect) ? camera.aspect : 1.6, vf = THREE.MathUtils.degToRad(Number.isFinite(camera.fov) ? camera.fov : 70);
+      if (Math.random() < (LOW || asp < 1 ? 0.8 : 0.5)) {
+        const hf = 2 * Math.atan(Math.tan(vf / 2) * asp), d = LOW ? 130 + Math.random() * 80 : 160 + Math.random() * 100;
+        const yaw = Math.atan2(_fwD.z, _fwD.x) + (Math.random() - 0.5) * hf * 0.8;
+        const el = Math.max(0.07, Math.asin(THREE.MathUtils.clamp(_fwD.y, -1, 1)) + (Math.random() * 0.8 - 0.1) * vf * 0.5);
+        b.apex.set(camera.position.x + Math.cos(el) * Math.cos(yaw) * d, camera.position.y + Math.sin(el) * d, camera.position.z + Math.cos(el) * Math.sin(yaw) * d);
+      } else {
+        const a = Math.random() * Math.PI * 2, d = 160 + Math.random() * 100;
+        b.apex.set(Math.cos(a) * d, SUMMIT_Y + 70 + Math.random() * 100, Math.sin(a) * d);
+      }
       b.launch.copy(b.apex); b.launch.y -= 50 + Math.random() * 15;
       const ci = Math.floor(Math.random() * FW_COLORS.length);
       b.c = FW_COLORS[ci]; b.c2 = b.c;                                                                          // one colour per burst
@@ -3471,7 +3510,7 @@
       fw.on = true; fw.pts.visible = true; fw.clock += dt;
       if (fw.clock > 1.5) {
         fw.next -= dt;
-        if (fw.next <= 0) { fireworksSpawn(); fw.next = fw.clock < 32 ? 0.55 + Math.random() * 1.0 : 2.2 + Math.random() * 3.0; }   // a little show first, then sparse
+        if (fw.next <= 0) { fireworksSpawn(); fw.next = fw.clock < 40 ? (LOW ? 0.3 + Math.random() * 0.55 : 0.4 + Math.random() * 0.8) : (LOW ? 1.1 + Math.random() * 1.8 : 1.8 + Math.random() * 2.6); }   // a little show first, then sparse
       }
       const pos = fw.pos, col = fw.col;
       fw.bursts.forEach((b, bi) => {
@@ -3490,7 +3529,7 @@
           if (u >= 1) {                                               // burst: a soft shell of sparks
             b.phase = 1; b.t = 0;
             for (let k = 0; k < FW_P; k++) {
-              const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), sp = 17 * (0.85 + Math.random() * 0.3), i = k * 3;
+              const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), sp = (LOW ? 21 : 17) * (0.85 + Math.random() * 0.3), i = k * 3;
               b.v[i] = Math.sin(ph) * Math.cos(th) * sp; b.v[i + 1] = Math.cos(ph) * sp; b.v[i + 2] = Math.sin(ph) * Math.sin(th) * sp;
               b.p[i] = b.apex.x; b.p[i + 1] = b.apex.y; b.p[i + 2] = b.apex.z;
             }
