@@ -83,6 +83,8 @@
     .ring-fg { fill: none; stroke: #a5c9b4; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100.53; stroke-dashoffset: 0; transition: stroke .3s; }
     .ring span { position: relative; font: 600 11px 'Inter', sans-serif; color: rgba(236,232,242,.8); }
     .ring.low .ring-fg { stroke: #e0b48d; }
+    .ring.charge .ring-fg { stroke: #6fe39a; }
+    .ring.drain .ring-fg { stroke: #ffd84a; }
     .ring.spent .ring-fg { stroke: #d58fa4; }
     .ring.spent svg { animation: breathe .9s ease-in-out infinite; }
 
@@ -281,7 +283,7 @@
           <div><span>Swipe down</span><span>hop from the deck</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 54 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 55 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -881,12 +883,12 @@
     // Fresnel rim: a faint false rim light on surfaces turning away from the camera, so shapes separate from
     // the haze. Cool at blue hour, warm at sunrise (colour set in updateAtmosphere). Chains onto any existing patch.
     const rimUniforms = { uRimColor: { value: new THREE.Color(0x9db5ff) } };
-    function addRim(material, amount) {
+    function addRim(material, amount, color) {
       const prev = material.onBeforeCompile;
       const prevKey = material.customProgramCacheKey ? material.customProgramCacheKey() : '';
       material.onBeforeCompile = (shader, r) => {
         if (prev) prev(shader, r);
-        shader.uniforms.uRimColor = rimUniforms.uRimColor;
+        shader.uniforms.uRimColor = color !== undefined ? { value: new THREE.Color(color) } : rimUniforms.uRimColor;
         shader.uniforms.uRimAmount = { value: amount };
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimAmount;')
@@ -1474,7 +1476,7 @@
         const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];
         const plankZ = new THREE.BoxGeometry(w * 2 + 0.25, 0.5, 0.09), plankX = new THREE.BoxGeometry(0.09, 0.5, w * 2 + 0.25);
         const hr = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
-        const board = (f, yA, yB) => {
+        const board = (f, yA, yB, log) => {
           let k = 0;
           for (let y = yA; y < yB; y += 0.62 + hr(f, y, 5) * 0.07, k++) {
             if (hr(f, y, 1) < 0.07) continue;                                       // the odd board has simply gone
@@ -1486,6 +1488,7 @@
             pg.scale(1, 0.8 + hr(f, y, 8) * 0.22, 1);
             if (x) pg.rotateX((hr(f, y, 9) - 0.5) * 0.09); else pg.rotateZ((hr(f, y, 9) - 0.5) * 0.09);   // slightly sagging
             pg.translate(N[f][0] * o, y, N[f][1] * o);
+            if (log) log.push({ f, y, o, h: 0.25 * (0.8 + hr(f, y, 8) * 0.22) });
             if (!barBatches.has(pm)) barBatches.set(pm, []);
             barBatches.get(pm).push(pg);                       // merged with the bars in flushBarBatches: one draw call per material
           }
@@ -1494,9 +1497,10 @@
         boardStretches.forEach((b) => board(b.f, b.t0 * TIER_HEIGHT + 0.35, b.t1 * TIER_HEIGHT - 0.3));
         // crux sections: boards over every face, the coloured holds in front, and the ledge shelves
         CRUXES.forEach((cx) => {
+          cx.planks = [];
           const y0 = cx.t0 * TIER_HEIGHT, T = [[0, 1], [1, 0], [0, -1], [-1, 0]];
           for (let f = 0; f < 4; f++) {
-            for (let t = cx.t0; t < cx.t1; t++) if (!boarded(t, f)) board(f, t * TIER_HEIGHT + (t === cx.t0 ? 0.35 : -0.1), (t + 1) * TIER_HEIGHT - 0.3);
+            for (let t = cx.t0; t < cx.t1; t++) if (!boarded(t, f)) board(f, t * TIER_HEIGHT + (t === cx.t0 ? 0.35 : -0.1), (t + 1) * TIER_HEIGHT - 0.3, cx.planks);
             const [xA, zA] = corners[f], [xB, zB] = corners[(f + 1) % 4];
             const tx = (xB - xA) / (2 * w), tz = (zB - zA) / (2 * w), nx = N[f][0], nz = N[f][1];       // along the face, and straight out of it
             const faceHolds = cx.holds.map(([u, h]) => {
@@ -2548,20 +2552,23 @@
       const dragging = handCount > 0 && state.steer > 0.12;
       const dragUp = dragging && state.swingVelY > 0.12;
       for (const h of hands) {
+        const gripBefore = state[h.grip];
         if (state[h.mercyCd] > 0) state[h.mercyCd] -= dt;
         if (state[h.onMercy] && state[h.grip] >= 25) state[h.onMercy] = false;
         if (state[h.lock] > 0) {                           // burnt out: grip sits at zero for a while before it can recharge
           state[h.lock] -= dt; state[h.grip] = 0;
         } else if (state[h.latched]) {
           if (state.isResting)        state[h.grip] += 45 * dt;
-          else if (bodyAboveHands)    state[h.grip] -= (handCount === 1 ? 30 : 22) * dt;  // one-handed lock-off is harder
-          else if (dragUp)            state[h.grip] -= (handCount === 1 ? 17 : 12) * dt;  // hauling upward, even from a hang
-          else if (handCount === 1 && !anyFootGrounded) state[h.grip] -= 3 * dt;           // hanging by one hand still tires it, very slowly: time for the other hand to recover
+          else if (bodyAboveHands)    state[h.grip] -= (handCount === 1 ? 36 : 22) * dt;  // one-handed lock-off is harder
+          else if (dragUp)            state[h.grip] -= (handCount === 1 ? 22 : 12) * dt;  // hauling upward, even from a hang
+          else if (handCount === 1 && !anyFootGrounded) state[h.grip] -= 4.5 * dt;         // hanging by one hand still tires it, very slowly: time for the other hand to recover
           else                        state[h.grip] += 18 * (dragging ? 0.4 : 1) * dt;
         } else {
           state[h.grip] += (anyFootGrounded ? 35 : 22) * (dragging ? 0.55 : 1) * dt;       // free hand recharges, a bit slower while the body is being dragged
         }
         state[h.grip] = Math.min(MAX_GRIP, state[h.grip]);
+        { const dG = state[h.grip] - gripBefore, hi = hands.indexOf(h);       // for the ring colour, with a little smoothing so it doesn't flicker
+          gripTrend[hi] = dG < -1e-4 ? -1 : dG > 1e-4 ? 1 : (state[h.lock] > 0 ? 0 : gripTrend[hi]); }
 
         if (state[h.latched] && state[h.grip] <= 0) {      // out of grip: let go
           state[h.grip] = 0;
@@ -2751,6 +2758,7 @@
 
     // ---- grip rings next to each hand ----
     const ringEls = [document.getElementById('ring-left'), document.getElementById('ring-right')];
+    const gripTrend = [0, 0];                    // per hand: +1 recharging, -1 draining (colours the ring: green / yellow)
     const ringFg = ringEls.map((el) => el.querySelector('.ring-fg'));
     const _hp = new THREE.Vector3();
     function updateRing(i, arm, latched, grip, exhausted, dx) {
@@ -2765,7 +2773,9 @@
       el.style.opacity = '1';
       el.style.transform = `translate(${((_hp.x * 0.5 + 0.5) * window.innerWidth + dx).toFixed(1)}px, ${((-_hp.y * 0.5 + 0.5) * window.innerHeight - 30).toFixed(1)}px)`;
       ringFg[i].style.strokeDashoffset = (100.53 * (1 - grip / 100)).toFixed(2);
-      el.classList.toggle('low', grip < 30 && !exhausted);
+      el.classList.toggle('drain', gripTrend[i] < 0 && !exhausted);
+      el.classList.toggle('charge', gripTrend[i] > 0 && !exhausted);
+      el.classList.toggle('low', grip < 30 && !exhausted && gripTrend[i] === 0);
       el.classList.toggle('spent', exhausted);
     }
 
@@ -3036,6 +3046,7 @@
       },
       () => { if (!END.heli) END.heli = buildHeli(); },                                   // ending props: built now (hidden), one per frame
       () => { if (!END.props) END.props = buildPicnic(); },
+      () => { if (!END.nest) END.nest = buildNest(); },
       () => { if (!END.man) END.man = buildMan(); },
       () => { if (!END.birds) END.birds = [buildBird(true), buildBird(false)]; },
       () => { try { renderer.compile(scene, camera); } catch (e) {} }                       // compile their shaders ahead of time
@@ -3409,6 +3420,26 @@
       g.visible = false; scene.add(g);
       return { g, body, head, armL: arm(-1), armR: arm(1), legL: leg(-0.19), legR: leg(0.19) };
     }
+    function buildNest() {
+      const g = new THREE.Group();
+      const mT = new THREE.MeshLambertMaterial({ color: 0x8a6240, emissive: 0x1c1008, flatShading: true });
+      const mT2 = new THREE.MeshLambertMaterial({ color: 0x6b4a2e, emissive: 0x140b05, flatShading: true });
+      const mIn = new THREE.MeshLambertMaterial({ color: 0xd2bd92, emissive: 0x241e12, flatShading: true });
+      [mT, mT2, mIn].forEach((m) => addRim(m, 0.1));
+      const ring = (r, tube, y, m, rz) => { const o = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 5, 12), m); o.rotation.x = Math.PI / 2; o.rotation.z = rz; o.position.y = y; g.add(o); };
+      ring(0.34, 0.065, 0.075, mT, 0); ring(0.31, 0.055, 0.14, mT2, 0.5); ring(0.37, 0.05, 0.04, mT2, 1.1); ring(0.28, 0.05, 0.19, mT, 0.9);
+      const lining = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 5), mIn); lining.scale.set(1, 0.3, 1); lining.position.y = 0.09; g.add(lining);
+      let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 11; i++) {                                    // stray twigs poking out of the rim
+        const a = rnd() * Math.PI * 2, L = 0.3 + rnd() * 0.22;
+        const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.016, L, 4), i % 2 ? mT : mT2);
+        tw.position.set(Math.cos(a) * 0.4, 0.1 + rnd() * 0.12, Math.sin(a) * 0.4);
+        tw.rotation.set(Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15 + (rnd() - 0.5) * 0.4);
+        g.add(tw);
+      }
+      g.visible = false; scene.add(g);
+      return g;
+    }
     function buildBird(white) {
       const Mt = (c, e = 0x151510) => new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true });
       // real budgie colours. blue: sky-blue ball, white face mask, violet cheek patch, black throat spots,
@@ -3447,10 +3478,46 @@
       g.scale.setScalar(1.6); g.visible = false; scene.add(g);
       return { g, inner, head: inner, tail, wings, st: 0, t: 0, yaw: 0, pos: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), prev: new THREE.Vector3(), hopT: -1, next: 1.2, peck: 0 };
     }
+    // Little floating symbols the budgies chirp out: hearts and music notes, fading as they rise
+    const emoteTex = (() => {
+      const mk = (draw) => { const [c, g] = newCanvas(64, 64); draw(g); return canvasTex(c, { repeat: false }); };
+      const heart = mk((g) => { g.fillStyle = '#ff6f9c'; g.strokeStyle = '#7a1f40'; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath(); g.moveTo(32, 55); g.bezierCurveTo(2, 34, 10, 6, 32, 20); g.bezierCurveTo(54, 6, 62, 34, 32, 55); g.closePath(); g.stroke(); g.fill(); });
+      const note = (ch, col) => mk((g) => { g.font = '700 54px system-ui, "Segoe UI Symbol", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#243064'; g.strokeText(ch, 32, 34); g.fillStyle = col; g.fillText(ch, 32, 34); });
+      return [heart, note('\u266A', '#fff1a8'), note('\u266B', '#bfe4ff')];
+    })();
+    const emotes = Array.from({ length: 7 }, () => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoteTex[0], transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+      sp.visible = false; sp.renderOrder = 8; scene.add(sp);
+      return { sp, life: 0, max: 1, sc: 0.3, ph: 0 };
+    });
+    function emote(pos, kind) {
+      const e = emotes.find((q) => q.life <= 0); if (!e) return;
+      const d = camera.position.distanceTo(pos), r = Math.random();
+      e.sp.material.map = emoteTex[kind === 'heart' ? 0 : kind === 'note' ? 1 + (r < 0.5 ? 0 : 1) : (r < 0.4 ? 0 : r < 0.7 ? 1 : 2)];
+      e.sc = THREE.MathUtils.clamp(0.16 + d * 0.03, 0.22, 0.8);
+      e.sp.position.copy(pos); e.sp.position.y += 0.2 + e.sc * 0.45;
+      e.life = e.max = 1.8; e.ph = Math.random() * 6.28; e.sp.visible = true;
+    }
+    function emotesRun(dt) {
+      for (const e of emotes) {
+        if (e.life <= 0) continue;
+        e.life -= dt; const u = 1 - Math.max(0, e.life) / e.max;
+        if (e.life <= 0) { e.sp.visible = false; continue; }
+        e.sp.position.y += dt * 0.3; e.sp.position.x += Math.sin(e.ph + u * 6) * dt * 0.1;
+        e.sp.material.opacity = Math.min(1, u * 7) * (1 - sstep(u, 0.5, 1)) * 0.95;
+        e.sp.scale.setScalar(e.sc * (0.65 + 0.35 * Math.min(1, u * 5)));
+      }
+    }
     const _bh = new THREE.Vector3();
     const _spW = new THREE.Vector3(), _spD = new THREE.Vector3(), _spR = new THREE.Vector3();
     function birdsRun(dt, t) {
       const E = END, tg = E.tg;
+      if (E.nestP && E.birds[0].st === 4 && E.birds[1].st === 4 && E.birds[0].hopT < 0 && E.birds[1].hopT < 0) {      // both idle: now and then they hop into the nest together
+        E.nestWait -= dt;
+        if (E.nestWait <= 0) { E.birds.forEach((b, i) => { b.st = 5; b.t = 0; b.from.copy(b.pos); b.to.copy(E.nestSpots[i]); b.hw = 0.6 + i * 0.8; }); E.nestStay = 7 + Math.random() * 5; }
+      } else if (E.birds[0].st === 6 && E.birds[1].st === 6 && E.birds[0].t > E.nestStay && E.birds[1].t > E.nestStay) {
+        E.birds.forEach((b, i) => { b.st = 7; b.t = 0; b.from.copy(b.pos); b.to.copy(E.birdGround[i]); });
+      }
       E.birds.forEach((b, i) => {
         b.t += dt;
         if (b.st === 0) { if (b.t < 0) return; b.st = 1; b.t = 0; b.g.visible = true; b.pos.copy(E.birdStart[i]); b.prev.copy(b.pos); b.tw = undefined; Sfx.tweet(0.6, i === 0 ? 1 : 0.88); }
@@ -3465,7 +3532,7 @@
           const dx = b.pos.x - b.prev.x, dz = b.pos.z - b.prev.z; if (dx * dx + dz * dz > 1e-6) yawT = faceAng(dx, dz);
           if (u > 0.9) yawT = perchYaw;
           flap = 1 - 0.8 * sstep(u, 0.85, 1); fold = u >= 1; b.inner.rotation.z = -0.25 * (1 - u);
-          if (u >= 1) { b.st = 2; b.t = 0; Sfx.tweet(0.7, i === 0 ? 1 : 0.88); }
+          if (u >= 1) { b.st = 2; b.t = 0; Sfx.tweet(0.7, i === 0 ? 1 : 0.88); emote(b.pos, 'note'); }
         } else if (b.st === 2) {                                       // sits on the head for a while
           b.pos.copy(_bh); yawT = perchYaw;
           b.head.rotation.z = Math.sin(t * 2.3 + i * 2) * 0.22; b.tail.rotation.y = Math.sin(t * 3 + i) * 0.12;
@@ -3477,6 +3544,23 @@
           if (u > 0.6) { const o = E.birds[1 - i].pos; yawT = faceAng(o.x - b.pos.x, o.z - b.pos.z); }
           flap = 1 - 0.7 * sstep(u, 0.8, 1); fold = u >= 1;
           if (u >= 1) { b.st = 4; b.t = 0; b.hopT = -1; b.next = 1 + Math.random() * 2; Sfx.tweet(0.6, i === 0 ? 1 : 0.88); }
+        } else if (b.st === 5 || b.st === 7) {                         // hopping into / out of the nest
+          const u = Math.min(1, b.t / 0.9), e = u * u * (3 - 2 * u), o = E.birds[1 - i].pos;
+          b.pos.lerpVectors(b.from, b.to, e); b.pos.y += Math.sin(Math.PI * u) * 0.34;
+          const dx = b.pos.x - b.prev.x, dz = b.pos.z - b.prev.z;
+          if (b.st === 5 && u > 0.45) yawT = faceAng(E.nestSpots[1 - i].x - b.pos.x, E.nestSpots[1 - i].z - b.pos.z);
+          else if (dx * dx + dz * dz > 1e-7) yawT = faceAng(dx, dz);
+          flap = 1 - 0.8 * sstep(u, 0.7, 1); fold = u >= 1;
+          if (u >= 1) {
+            if (b.st === 5) { b.st = 6; b.t = 0; Sfx.tweet(0.4, i === 0 ? 1 : 0.88); }
+            else { b.st = 4; b.t = 0; b.hopT = -1; b.next = 1 + Math.random() * 2; E.nestWait = 14 + Math.random() * 14; }
+          }
+        } else if (b.st === 6) {                                       // snuggled up together in the nest
+          b.pos.copy(b.to); b.pos.y += Math.sin(t * 1.6 + i * 3) * 0.006;
+          yawT = faceAng(E.nestSpots[1 - i].x - b.pos.x, E.nestSpots[1 - i].z - b.pos.z);
+          b.head.rotation.z = Math.sin(t * 2.1 + i * Math.PI) * 0.1 - 0.05; b.tail.rotation.y = Math.sin(t * 1.4 + i) * 0.1;
+          b.hw = (b.hw === undefined ? 1 : b.hw) - dt;
+          if (b.hw <= 0) { emote(b.pos, Math.random() < 0.8 ? 'heart' : 'note'); b.hw = 1.6 + Math.random() * 1.4; }
         } else {                                                       // idles on the deck: hops, pecks, wags its tail
           b.tail.rotation.y = Math.sin(t * 4 + i) * 0.15;
           { const o = E.birds[1 - i].pos; yawT = faceAng(o.x - b.pos.x, o.z - b.pos.z); }       // always looking at each other
@@ -3494,7 +3578,7 @@
                 const a = -1.65 + Math.random() * 0.85, bb = -1.1 + Math.random() * 2.2;
                 b.to.copy(E.W(a, bb, SUMMIT_Y + 0.15));
                 const dd = b.to.distanceTo(o);
-                if (dd > 0.5 && dd < 1.3) break;                   // stay close enough to keep each other company
+                if (dd > 0.5 && dd < 1.3 && b.to.distanceTo(E.nestP) > 0.62) break;      // stay close enough to keep each other company, but off the nest
               }
               b.hopT = 0;
             }
@@ -3502,7 +3586,7 @@
         }
         if (b.st === 2 || b.st === 4) {                                // a little chatter while they sit
           b.tw = (b.tw === undefined ? 2 + i * 1.3 : b.tw) - dt;
-          if (b.tw <= 0) { Sfx.tweet(0.55, i === 0 ? 1 : 0.88); b.tw = 3 + Math.random() * 3.5; }
+          if (b.tw <= 0) { Sfx.tweet(0.55, i === 0 ? 1 : 0.88); emote(b.pos); b.tw = 2.2 + Math.random() * 2.6; }
         }
         b.yaw = angLerp(b.yaw, yawT, Math.min(1, dt * 6));
         b.prev.copy(b.pos);
@@ -3520,7 +3604,7 @@
         const f = FACES[rs.face], spot = new THREE.Vector3(rs.x, rs.y + 0.17, rs.z).addScaledVector(f.normal, rs.alongN / 2 - 0.3).addScaledVector(f.tangent, off);
         const away = spot.clone().addScaledVector(f.normal, 45).addScaledVector(f.tangent, off > 0 ? 30 : -30); away.y += 30;
         const b = buildBird(white);
-        cheer.push({ b, white, top: rs.y, spot, away, pos: spot.clone(), from: new THREE.Vector3(), to: new THREE.Vector3(), mode: 'perch', kind: 'away', above: false, t: 0, dur: 1, yaw: 0, tw: 3, hop: 2, hopT: -1 });
+        cheer.push({ b, white, top: rs.y, spot, away, pos: spot.clone(), from: new THREE.Vector3(), to: new THREE.Vector3(), mode: 'perch', kind: 'away', vCd: 8 + Math.random() * 6, perch: new THREE.Vector3(), vDur: 8, above: false, t: 0, dur: 1, yaw: 0, tw: 3, hop: 2, hopT: -1 });
       });
     }
     function cheerFly(c, kind, dist) {
@@ -3529,10 +3613,36 @@
       const p = c.white ? 1 : 0.88, v = THREE.MathUtils.clamp(10 / Math.max(1, dist), 0.3, 1);
       Sfx.tweet(v, p); if (kind === 'away') setTimeout(() => Sfx.tweet(v * 0.8, p * 1.08), 430);
     }
+    // While she is still, a budgie sometimes flies down to perch on a bar (often a hold stub) nearby, so it is not missed
+    let stillT = 0; const _stillP = new THREE.Vector3(), _bp = new THREE.Vector3(), _bpo = new THREE.Vector3(), _bd = new THREE.Vector3();
+    function findBirdPerch(out) {
+      const F = FACES[state.currentFace]; let bestSc = 1e9, found = false;
+      const side = Math.random() < 0.5 ? -1 : 1, uT = state.planeOffset + side * (1.2 + Math.random() * 0.8);
+      for (let i = 0; i < grabBars.length; i++) {
+        const { p1, p2 } = grabBars[i];
+        _bd.subVectors(p2, p1); const len = _bd.length();
+        if (len < 0.2 || Math.abs(_bd.y) / len > 0.5) continue;                                     // lying bars and hold stubs, not posts
+        if ((p1.x + p2.x) / 2 * F.normal.x + (p1.z + p2.z) / 2 * F.normal.z < TOWER_HALF_WIDTH - 0.35) continue;   // on the face she is looking at
+        let k = 0.5;
+        if (len > 0.8) {                                                                            // a long bar: perch beside her, not on top of her
+          const t1 = p1.x * F.tangent.x + p1.z * F.tangent.z, t2 = p2.x * F.tangent.x + p2.z * F.tangent.z;
+          if (Math.abs(t2 - t1) < 0.3) continue;
+          k = THREE.MathUtils.clamp((uT - t1) / (t2 - t1), 0.08, 0.92);
+        }
+        _bp.lerpVectors(p1, p2, k);
+        if (_bp.y < state.pos.y - 0.6 || _bp.y > state.pos.y + 2.4) continue;
+        const d = _bp.distanceTo(state.pos);
+        if (d < 1.1 || d > 3.8) continue;
+        const sc = (len < 0.8 ? -1.2 : 0) + Math.random() * 0.8 + Math.abs(d - 2.2) * 0.3;
+        if (sc < bestSc) { bestSc = sc; out.copy(_bp); out.y += 0.27; found = true; }
+      }
+      return found;
+    }
     function cheerRun(dt, t) {
+      { const sp = state.pos.distanceTo(_stillP) / Math.max(dt, 1e-4); _stillP.copy(state.pos); stillT = dt > 0 && sp < 0.5 && started && !state.won ? stillT + dt : (dt > 0 ? 0 : stillT); }
       if (END.cheerDirty) {
         END.cheerDirty = false; if (!cheer.length) cheerInit();
-        cheer.forEach((c) => { c.mode = 'perch'; c.above = false; c.pos.copy(c.spot); c.b.g.visible = true; c.tw = 3 + Math.random() * 3; c.hopT = -1; c.hop = 2 + Math.random() * 3; c.yaw = c.b.yaw = 0; });
+        cheer.forEach((c) => { c.mode = 'perch'; c.above = false; c.pos.copy(c.spot); c.b.g.visible = true; c.tw = 3 + Math.random() * 3; c.hopT = -1; c.hop = 2 + Math.random() * 3; c.yaw = c.b.yaw = 0; c.vCd = 8 + Math.random() * 6; });
       }
       if (!cheer.length) return;
       const feet = state.pos.y - 0.86;
@@ -3543,6 +3653,14 @@
         if (!c.above && feet > c.top - 0.15) { c.above = true; cheerFly(c, 'away', dist); }
         else if (c.above && feet < c.top - 4) { c.above = false; cheerFly(c, 'back', dist); }
         if (c.mode === 'gone') { g.visible = false; return; }
+        c.vCd -= dt;
+        if (c.mode === 'perch' && !c.above && c.vCd <= 0 && stillT > 1.8 && feet < c.top - 5 && !cheer.some((o) => o.mode === 'visit' || o.mode === 'vperch')) {
+          if (findBirdPerch(_bpo)) {
+            c.perch.copy(_bpo); c.kind = 'visit'; c.mode = 'fly'; c.t = 0; c.dur = THREE.MathUtils.clamp(c.pos.distanceTo(_bpo) / 7, 2.0, 4.6);
+            c.from.copy(c.pos); c.to.copy(_bpo); c.vCd = 16 + Math.random() * 12; c.vDur = 6 + Math.random() * 5;
+            Sfx.tweet(THREE.MathUtils.clamp(10 / Math.max(1, dist), 0.3, 0.9), c.white ? 1 : 0.88);
+          } else c.vCd = 3;
+        }
         let yawT = c.yaw, flap = 0, fold = true;
         c.b.inner.rotation.z = 0; c.b.tail.rotation.y = 0;
         if (c.mode === 'fly') {
@@ -3550,19 +3668,25 @@
           const px = c.pos.x, pz = c.pos.z;
           c.pos.lerpVectors(c.from, c.to, e); c.pos.y += Math.sin(Math.PI * u) * (c.kind === 'away' ? 1.6 : 1.2);
           if ((c.pos.x - px) ** 2 + (c.pos.z - pz) ** 2 > 1e-8) yawT = faceAng(c.pos.x - px, c.pos.z - pz);
-          if (c.kind === 'back' && u > 0.8) yawT = faceAng(dx, dz);
+          if ((c.kind === 'back' || c.kind === 'visit') && u > 0.8) yawT = faceAng(dx, dz);
           flap = 1 - 0.7 * sstep(u, 0.85, 1); fold = u >= 1;
           if (u >= 1) {
             if (c.kind === 'away') { c.mode = 'gone'; g.visible = false; return; }
+            if (c.kind === 'visit') { c.mode = 'vperch'; c.t = 0; c.tw = 0.8; emote(c.pos, 'note'); c.yaw = angLerp(c.yaw, yawT, 1); return; }
             c.mode = 'perch'; c.tw = 4 + Math.random() * 3; Sfx.tweet(THREE.MathUtils.clamp(8 / Math.max(1, dist), 0.25, 0.8), c.white ? 1 : 0.88);
           }
+        } else if (c.mode === 'vperch') {                                // perched on a bar close to her, watching and chirping
+          c.t += dt; c.pos.copy(c.perch); yawT = faceAng(dx, dz);
+          c.b.inner.rotation.z = Math.sin(t * 1.8 + k * 2) * 0.1; c.b.tail.rotation.y = Math.sin(t * 3.4 + k) * 0.15;
+          c.tw -= dt; if (c.tw <= 0) { Sfx.tweet(THREE.MathUtils.clamp(7 / Math.max(1, dist), 0.25, 0.8), c.white ? 1 : 0.88); emote(c.pos); c.tw = 2.4 + Math.random() * 2.2; }
+          if (c.t > c.vDur || state.pos.distanceTo(c.perch) > 6.5) cheerFly(c, 'back', dist);
         } else {                                                         // waiting on the platform, watching her
           c.pos.copy(c.spot); yawT = faceAng(dx, dz);
           c.b.inner.rotation.z = Math.sin(t * 1.6 + k * 2) * 0.1; c.b.tail.rotation.y = Math.sin(t * 3.2 + k) * 0.14;
           c.hop -= dt;
           if (c.hopT < 0 && c.hop <= 0) { c.hopT = 0; c.hop = 2.5 + Math.random() * 3; }
           if (c.hopT >= 0) { c.hopT += dt / 0.35; c.pos.y += Math.sin(Math.PI * Math.min(1, c.hopT)) * 0.16; if (c.hopT >= 1) c.hopT = -1; }
-          if (dist < 22 && !c.above) { c.tw -= dt; if (c.tw <= 0) { Sfx.tweet(THREE.MathUtils.clamp(9 / dist, 0.25, 0.8), c.white ? 1 : 0.88); c.tw = 5 + Math.random() * 5; } }
+          if (dist < 22 && !c.above) { c.tw -= dt; if (c.tw <= 0) { Sfx.tweet(THREE.MathUtils.clamp(9 / dist, 0.25, 0.8), c.white ? 1 : 0.88); emote(c.pos); c.tw = 3.5 + Math.random() * 3.5; } }
         }
         c.yaw = angLerp(c.yaw, yawT, Math.min(1, dt * 6));
         g.position.copy(c.pos); g.rotation.y = c.yaw; g.scale.setScalar(1.6 + Math.min(2.2, dist * 0.03));
@@ -3673,11 +3797,15 @@
       END.mid = W(1.1, 0, SUMMIT_Y + 0.6);
       if (!END.heli) END.heli = buildHeli();
       if (!END.props) END.props = buildPicnic();
+      if (!END.nest) END.nest = buildNest();
       if (!END.man) END.man = buildMan();
       if (!END.birds) END.birds = [buildBird(true), buildBird(false)];
       END.birdStart = [W(-13, -2.5, SUMMIT_Y + 5.5), W(-14, 2.5, SUMMIT_Y + 6.5)];
       END.birdGround = [W(-1.3, -0.4, SUMMIT_Y + 0.15), W(-1.2, 0.4, SUMMIT_Y + 0.15)];
       END.birdsOn = false; END.boxOn = false;
+      END.nestP = W(-1.0, -0.9, SUMMIT_Y); END.nest.position.copy(END.nestP); END.nest.rotation.y = 0.6; END.nest.visible = false;
+      END.nestSpots = [W(-1.0, -0.9 - 0.15, SUMMIT_Y + 0.17), W(-1.0, -0.9 + 0.15, SUMMIT_Y + 0.17)];     // the two birds sit side by side along the tangent
+      END.nestWait = 6 + Math.random() * 5; END.nestStay = 8;
       END.props.position.copy(W(1.1, 0, SUMMIT_Y)); END.props.rotation.y = Math.atan2(-END.n.z, END.n.x);
       END.hy = faceAng(-END.peak.x, -END.peak.z);
       END.heli.g.visible = true; END.heli.g.position.copy(END.hStart);
@@ -3688,6 +3816,7 @@
       END.dirty = false; END.active = false; END.free = false; END.tgtOn = false; END.armAt = -1; END.et = 0;
       if (END.heli) END.heli.g.visible = false;
       if (END.props) END.props.visible = false;
+      if (END.nest) END.nest.visible = false;
       if (END.man) END.man.g.visible = false;
       if (END.birds) END.birds.forEach((b) => { b.g.visible = false; b.st = 0; b.t = 0; b.tw = undefined; });
       if (END.boxOn) Sfx.boxStop();
@@ -3771,6 +3900,7 @@
         if (!E.free) document.body.classList.add('can-look');
         E.free = true; if (E.seatT < 0) E.seatT = 0;
         E.props.visible = true; E.props.scale.setScalar(Math.max(0.01, 0.88 * sstep(et, TC1, TC1 + 0.8)));
+        if (E.nest) { E.nest.visible = true; E.nest.scale.setScalar(Math.max(0.01, sstep(et, TC1 + 0.2, TC1 + 1.1))); }
       }
       if (et < T2) { E.target.copy(R.position); E.target.y += 6; }
       else if (et < TC0) E.target.copy(p);
@@ -3797,7 +3927,7 @@
     const sqBody = new THREE.MeshLambertMaterial({ color: 0x9a5b34, emissive: 0x2a1408, flatShading: true });
     const sqTail = new THREE.MeshLambertMaterial({ color: 0xd08a52, emissive: 0x3a200c, flatShading: true });
     const sqDark = new THREE.MeshLambertMaterial({ color: 0x5c331c, emissive: 0x1a0c05, flatShading: true });
-    [sqBody, sqTail, sqDark].forEach((m) => addRim(m, 0.11));         // same rim as the tower; the sharp shapes already read well
+    [sqBody, sqTail, sqDark].forEach((m) => addRim(m, 0.3, 0xff6a2e));   // a subtle orange-red fresnel, so they glow warmly against the blue night
     const bangTex = (() => {
       const [nc, ng] = newCanvas(128, 128);
       ng.font = '900 100px system-ui, Arial, sans-serif'; ng.textAlign = 'center'; ng.textBaseline = 'middle';
@@ -3805,7 +3935,7 @@
       ng.fillStyle = '#ff5a36'; ng.fillText('!!', 64, 68);
       return canvasTex(nc, { repeat: false });
     })();
-    const squirrels = Array.from({ length: SQ_N }, () => {
+    const squirrels = Array.from({ length: SQ_N + 2 }, (_, qi) => {
       const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
       const b = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), sqBody); b.scale.set(1.9, 0.85, 0.95); inner.add(b);
       const hg = new THREE.ConeGeometry(0.075, 0.24, 4); hg.rotateZ(-Math.PI / 2);                 // pointed snout, facing +x
@@ -3819,11 +3949,13 @@
       const bang = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
       bang.scale.set(0.3, 0.3, 1); bang.position.set(0.05, 0.5, 0); bang.renderOrder = 20; bang.visible = false; g.add(bang);
       g.scale.setScalar(1.8); g.visible = false; scene.add(g);
-      return { g, inner, tail, bang, mode: 'gone', t: 0, sniff: 0, len: 1, face: 0, midY: 0, midT: 0, nrm: null, a: new THREE.Vector3(), b: new THREE.Vector3(), hit: [false, false] };
+      return { watch: qi >= SQ_N, wc: 0, u: 0, g, inner, tail, bang, mode: 'gone', t: 0, sniff: 0, len: 1, face: 0, midY: 0, midT: 0, nrm: null, a: new THREE.Vector3(), b: new THREE.Vector3(), hit: [false, false] };
     });
     const _sqS = new THREE.Vector3(), _sqD = new THREE.Vector3();
     // New random spots for this run: one bar per height band, on any face, far apart from each other.
     function placeSquirrels() {
+      const wcs = [0, 1, 2, 3].sort(() => Math.random() - 0.5);                       // two watchers, each waiting at a different boarded section
+      for (let k = SQ_N; k < SQ_N + 2; k++) { const q = squirrels[k]; q.mode = 'idle'; q.wc = wcs[k - SQ_N]; q.g.visible = false; q.bang.visible = false; }
       const y0 = 7, y1 = SUMMIT_Y - 6, band = (y1 - y0) / SQ_N;
       for (let k = 0; k < SQ_N; k++) {
         const q = squirrels[k];
@@ -3856,8 +3988,46 @@
       else { state.rightLatched = false; keys.KeyD = false; state.rightGrip = 0; state.rightExhausted = true; state.rightLock = 1.0; }
       Sfx.release(); Sfx.chirp(); buzz(30); camKick = Math.max(camKick, 0.08);
     }
+    // Watchers perch on top of a plank in a boarded section, on the face she is climbing, and just watch her. Get too close and they scamper off.
+    function updateWatcher(q, dt, timeSec, active) {
+      if (q.mode === 'gone') return;
+      const cx = CRUXES[q.wc];
+      if (q.mode === 'idle') {
+        if (!active || !cx || !cx.planks) return;
+        const yTop = cx.t1 * TIER_HEIGHT, y0 = cx.t0 * TIER_HEIGHT;
+        if (state.pos.y < y0 - 3 || state.pos.y > yTop) return;                        // wait until she reaches this section
+        const face = state.currentFace, pl = cx.planks.filter((pk) => pk.f === face && pk.y > y0 + 0.5);
+        if (!pl.length) return;
+        let best = pl[0], bd = 1e9;
+        for (const pk of pl) { const d = Math.abs(pk.y - (state.pos.y + 2.4)); if (d < bd) { bd = d; best = pk; } }
+        const F = FACES[face]; q.face = face; q.nrm = F.normal; q.tan = F.tangent;
+        q.u = THREE.MathUtils.clamp(state.planeOffset + (Math.random() < 0.5 ? -1.4 : 1.4), -1.8, 1.8);
+        q.g.position.set(0, best.y + best.h + 0.1, 0).addScaledVector(F.normal, best.o).addScaledVector(F.tangent, q.u);
+        q.baseY = q.g.position.y; q.mode = 'watch'; q.t = 0; q.g.visible = true; q.inner.rotation.z = 0.35;
+        return;
+      }
+      if (!active) return;
+      if (q.mode === 'watch') {
+        const dx = state.pos.x - q.g.position.x, dz = state.pos.z - q.g.position.z, dist = Math.hypot(dx, state.pos.y - q.g.position.y, dz);
+        let dy = Math.atan2(-dz, dx) - q.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        q.g.rotation.y += dy * Math.min(1, dt * 4);
+        q.inner.rotation.z = 0.35 + Math.sin(timeSec * 1.3 + q.wc) * 0.05;
+        q.tail.rotation.z = 0.8 + Math.sin(timeSec * 2.6 + q.wc * 2) * 0.28;
+        q.tail.rotation.x = Math.sin(timeSec * 1.9 + q.wc) * 0.2;
+        q.g.position.y = q.baseY + Math.max(0, Math.sin(timeSec * 0.9 + q.wc * 3) - 0.92) * 0.5;      // the odd little hop
+        if (dist < 1.9) { q.mode = 'bolt'; q.t = 0; q.bang.visible = false; }
+        return;
+      }
+      q.t += dt;                                                                         // bolt: runs along the plank, away from her, and is gone
+      const sg = q.u > state.planeOffset ? 1 : -1;
+      q.u += sg * 4.2 * dt; q.g.position.addScaledVector(q.tan, sg * 4.2 * dt);
+      q.g.rotation.y = Math.atan2(-q.tan.z * sg, q.tan.x * sg); q.inner.rotation.z = 0.05;
+      q.tail.rotation.z = 0.8 + Math.sin(timeSec * 16) * 0.5;
+      if (q.t > 0.9 || Math.abs(q.u) > 2.6) { q.mode = 'gone'; q.g.visible = false; }
+    }
     function updateSquirrels(dt, timeSec, active, f) {
       for (const q of squirrels) {
+        if (q.watch) { updateWatcher(q, dt, timeSec, active); continue; }
         if (q.mode === 'gone') continue;
         if (q.mode === 'perch') {
           q.tail.rotation.z = 0.8 + Math.sin(timeSec * 3.5 + q.midY) * 0.3;               // idle tail, flicking
@@ -3963,6 +4133,7 @@
       updateSquirrels(dt, timeSec, live, faceInfo);
       updateGuy(dt, timeSec);
       cheerRun(dt, timeSec);
+      emotesRun(dt);
       fireworksRun(dt, timeSec);
       cloudTime.value = timeSec * 0.4;                      // the ripple runs at 40% speed
 
