@@ -259,7 +259,7 @@
     <div class="hud-bottom">
       <div id="legend" class="panel legend">
         <span class="desk-only"><b>A / D</b> grab · <b>Mouse</b> move · <b>Esc</b> pause</span>
-        <span class="touch-only"><b>Tap</b> L / R grab · <b>Drag</b> move · <b>Flick</b> jump</span>
+        <span class="touch-only"><b>Hold</b> left / right to grip · <b>Drag down</b> to climb · <b>Swipe down</b> hop</span>
       </div>
     </div>
 
@@ -269,19 +269,19 @@
         <div class="eyebrow">Night, before the dawn</div>
         <h1>The Long Climb</h1>
         <p class="desk-only">Hold <strong>A</strong> and <strong>D</strong> to grip, and draw your body up with the mouse.</p>
-        <p class="touch-only">Tap the <strong>left</strong> or <strong>right</strong> side to grip, and drag to draw your body up.</p>
+        <p class="touch-only">Press and hold the <strong>left</strong> or <strong>right</strong> side to grip, and drag down to draw your body up.</p>
         <div class="howto desk-only">
           <div><span>A / D</span><span>left / right hand</span></div>
           <div><span>Mouse</span><span>pull, slowly</span></div>
           <div><span>Body above hands</span><span>grip drains</span></div>
         </div>
         <div class="howto touch-only">
-          <div><span>Tap L / R</span><span>grab or let go</span></div>
-          <div><span>Drag, hold</span><span>keep moving</span></div>
-          <div><span>Flick</span><span>hop</span></div>
+          <div><span>Hold L / R</span><span>grip; let go to release</span></div>
+          <div><span>Drag down</span><span>climb up, like scrolling</span></div>
+          <div><span>Swipe down</span><span>hop from the deck</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 51 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 52 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -824,6 +824,35 @@
     const matWood = mat(0xffffff, { map: woodWeaveTex });
     const matWoodTrim = mat(PAL.woodTrim);
     const matConcrete = mat(0xffffff, { map: stoneWeaveTex });
+    // Old, tired boarding: dark, greyed, grainy planks with dry streaks, stains and the odd knot, so they read as a patch-up job, not a ladder.
+    const plankTex = (() => {
+      const [c, g] = newCanvas(512, 64);
+      g.fillStyle = '#6f6455'; g.fillRect(0, 0, 512, 64);
+      let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 70; i++) {                                   // long grain lines
+        const y = rnd() * 64, l = 80 + rnd() * 260, x = rnd() * 512;
+        g.strokeStyle = rnd() < 0.6 ? 'rgba(40,32,26,0.35)' : 'rgba(150,138,120,0.28)'; g.lineWidth = 0.6 + rnd() * 1.6;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (rnd() - 0.5) * 3); g.stroke();
+      }
+      for (let i = 0; i < 9; i++) {                                    // damp stains
+        const x = rnd() * 512, y = rnd() * 64, r = 14 + rnd() * 30;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(30,26,22,0.38)'); gr.addColorStop(1, 'rgba(30,26,22,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 4; i++) {                                    // knots
+        const x = 30 + rnd() * 450, y = 14 + rnd() * 36;
+        g.fillStyle = 'rgba(34,27,22,0.8)'; g.beginPath(); g.ellipse(x, y, 5 + rnd() * 3, 3 + rnd() * 2, 0, 0, 6.3); g.fill();
+        g.strokeStyle = 'rgba(34,27,22,0.4)'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, 11, 6, 0, 0, 6.3); g.stroke();
+      }
+      for (let i = 0; i < 3; i++) {                                    // splits
+        const x = rnd() * 480; g.strokeStyle = 'rgba(15,12,10,0.7)'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(x, 10 + rnd() * 40); g.lineTo(x + 20 + rnd() * 40, 10 + rnd() * 40); g.stroke();
+      }
+      g.fillStyle = 'rgba(20,16,13,0.55)';                             // nails at both ends
+      for (const x of [10, 502]) for (const y of [16, 48]) { g.beginPath(); g.arc(x, y, 2.4, 0, 6.3); g.fill(); }
+      return canvasTex(c, { repeat: false });
+    })();
+    const plankMats = [0x9a8e80, 0x7d7164, 0x655a4f].map((col) => mat(col, { map: plankTex }));
 
     // Distance-field fade: bars away from the face you're climbing blend toward the haze colour,
     // so the climbable side reads clearly against the sky.
@@ -847,7 +876,7 @@
       };
       material.customProgramCacheKey = () => 'depthFade';
     }
-    [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim].forEach(applyDepthFade);
+    [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim, ...plankMats].forEach(applyDepthFade);
 
     // Fresnel rim: a faint false rim light on surfaces turning away from the camera, so shapes separate from
     // the haze. Cool at blue hour, warm at sunrise (colour set in updateAtmosphere). Chains onto any existing patch.
@@ -870,6 +899,7 @@
       material.needsUpdate = true;
     }
     [matRust, matCream, matSteel, matRustPlain, matCreamPlain, matSteelPlain, matWood, matWoodTrim].forEach((m) => addRim(m, 0.11));
+    plankMats.forEach((m) => addRim(m, 0.05));
 
     // Softly rounded slab: rounded rectangle in plan, gently bevelled edges
     function roundedBoxGeo(w, h, d, r = 0.1) {
@@ -1337,6 +1367,7 @@
     //  small: just three small holds per face, a pull between each
     //  ledge: small holds up to a wooden shelf you stand on (a rest, rock-over), then more small holds above it
     const matHoldSmall = new THREE.MeshLambertMaterial({ color: 0xff9a3d }), matHoldWide = new THREE.MeshLambertMaterial({ color: 0x3fc9c4 }), matHoldLedge = new THREE.MeshLambertMaterial({ color: 0xff7fae });
+    [matHoldSmall, matHoldWide, matHoldLedge].forEach((m) => { m.emissive.copy(m.color).multiplyScalar(0.22); addRim(m, 0.6); });   // stand out against the dull boards
     const CRUXES = [
       { kind: 'wide',  t0: 12, t1: 14, mat: matHoldWide,  len: 0.42, holds: [[-1.55, 1.3], [-1.55, 2.5], [1.55, 3.5], [1.55, 4.7]] },
       { kind: 'small', t0: 15, t1: 17, mat: matHoldSmall, len: 0.5,  holds: [[-0.5, 1.5], [0.5, 3.0], [-0.5, 4.5]] },
@@ -1442,11 +1473,18 @@
       {
         const N = [[0, 1], [1, 0], [0, -1], [-1, 0]];
         const plankZ = new THREE.BoxGeometry(w * 2 + 0.25, 0.5, 0.09), plankX = new THREE.BoxGeometry(0.09, 0.5, w * 2 + 0.25);
+        const hr = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
         const board = (f, yA, yB) => {
           let k = 0;
-          for (let y = yA; y < yB; y += 0.62, k++) {
-            const o = w + 0.14 + (k % 2) * 0.02;
-            const pm = (k + f) % 3 === 1 ? matWoodTrim : matWood, pg = (N[f][0] ? plankX : plankZ).clone();
+          for (let y = yA; y < yB; y += 0.62 + hr(f, y, 5) * 0.07, k++) {
+            if (hr(f, y, 1) < 0.07) continue;                                       // the odd board has simply gone
+            const o = w + 0.12 + hr(f, y, 2) * 0.07;
+            const pm = plankMats[Math.floor(hr(f, y, 3) * 3)], pg = (N[f][0] ? plankX : plankZ).clone();
+            const x = N[f][0];
+            const len = hr(f, y, 4) < 0.3 ? 0.62 + hr(f, y, 6) * 0.25 : 1;          // some are snapped short
+            if (len < 1) { if (x) pg.scale(1, 1, len); else pg.scale(len, 1, 1); const sh = (1 - len) * (w + 0.12) * (hr(f, y, 7) < 0.5 ? 1 : -1); if (x) pg.translate(0, 0, sh); else pg.translate(sh, 0, 0); }
+            pg.scale(1, 0.8 + hr(f, y, 8) * 0.22, 1);
+            if (x) pg.rotateX((hr(f, y, 9) - 0.5) * 0.09); else pg.rotateZ((hr(f, y, 9) - 0.5) * 0.09);   // slightly sagging
             pg.translate(N[f][0] * o, y, N[f][1] * o);
             if (!barBatches.has(pm)) barBatches.set(pm, []);
             barBatches.get(pm).push(pg);                       // merged with the bars in flushBarBatches: one draw call per material
@@ -1485,7 +1523,7 @@
           });
           let k = 0;
           for (let y = t * TIER_HEIGHT + 0.35; y < (t + 1) * TIER_HEIGHT - 0.3; y += 0.62, k++) {
-            const pm = (k + c) % 3 === 1 ? matWoodTrim : matWood, off = 0.14 + (k % 2) * 0.02;
+            const pm = plankMats[Math.floor(hr(c, y, 3) * 3)], off = 0.12 + hr(c, y, 2) * 0.07;
             put(pm, cuff, cx + Math.sign(cx) * 0.06, y, cz + Math.sign(cz) * 0.06);
             arms.forEach(({ f, dx, dz }) => put(pm, dx ? armX : armZ, cx + dx * 0.475 + N[f][0] * off, y, cz + dz * 0.475 + N[f][1] * off));
           }
@@ -1871,6 +1909,7 @@
     // so the world stays paused until it does; click again if the first try is refused.
     const heldOnPause = { KeyA: false, KeyD: false };
     function restoreHeld() {
+      if (IS_TOUCH) { heldOnPause.KeyA = false; heldOnPause.KeyD = false; return; }   // on touch the fingers are gone: hold again to grip
       keys.KeyA = heldOnPause.KeyA; keys.KeyD = heldOnPause.KeyD;
       heldOnPause.KeyA = false; heldOnPause.KeyD = false;
     }
@@ -1952,9 +1991,9 @@
     document.addEventListener('gesturestart', (e) => e.preventDefault());   // no pinch-zoom on iOS
 
     // ---- touch ----------------------------------------------------------------
-    //  tap left / right half   toggle that hand (on lift, so a drag never toggles)
-    //  drag                    move the body (any finger that travels past TAP_SLOP steers)
-    //  flick (fast lift)       let go of both hands and launch; on a deck, a small jump
+    //  hold left / right half  grip with that hand for as long as the finger is down
+    //  drag                    move the body, page-scroll style (drag down = up); any finger past TAP_SLOP steers
+    //  swipe down + lift       on a deck, a small hop
     const TOUCH_GAIN_X = 1.7;       // mouse-pixel equivalents per finger pixel
     const TOUCH_GAIN_Y = 2.8;       // vertical is higher: one swipe should take you from a hang to above your hands
     const TAP_SLOP = 10;            // px a finger may travel and still be a tap
@@ -1979,7 +2018,7 @@
       const sx = Math.sign(ox) * stickCurve(Math.abs(ox)), sy = Math.sign(oy) * stickCurve(Math.abs(oy));
       const gripping = state.prevHands > 0;
       mouseDX += (sx * STICK_VX * (gripping ? 1 : 0.7)) / (gripping ? GRIP_SENS_X : WALK_SENS_X) * dt;
-      mouseDY += (sy * STICK_VY) / GRIP_SENS_Y * dt;
+      mouseDY -= (sy * STICK_VY) / GRIP_SENS_Y * dt;          // like scrolling a page: drag down, and you move up
       stickBase.style.transform = `translate(${p.ox.toFixed(0)}px, ${p.oy.toFixed(0)}px)`;
       stickKnob.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px)`;
       if (!stickShown) { stickShown = true; stickEl.classList.add('on'); }
@@ -1988,8 +2027,8 @@
     function flick(vx, vy) {
       keys.KeyA = false; keys.KeyD = false;     // let go: the body's own momentum is the launch
       const grounded = state.leftFootGrounded || state.rightFootGrounded;
-      if (grounded && -vy > Math.abs(vx) * 0.5) {
-        state.jumpVy = THREE.MathUtils.clamp(-vy * TOUCH_GAIN_Y * GRIP_SENS_Y, JUMP_VY_MIN, JUMP_VY_MAX);
+      if (grounded && vy > Math.abs(vx) * 0.5) {                // a quick swipe down, like a page flick, hops up
+        state.jumpVy = THREE.MathUtils.clamp(vy * TOUCH_GAIN_Y * GRIP_SENS_Y, JUMP_VY_MIN, JUMP_VY_MAX);
         state.jumpVt = THREE.MathUtils.clamp(vx * TOUCH_GAIN_X * GRIP_SENS_X, -3, 3);
         state.jumpT = 0.25;
       }
@@ -2002,7 +2041,8 @@
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       Sfx.resume();
       const now = performance.now();
-      touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: now, moved: false, hist: [{ t: now, x: e.clientX, y: e.clientY }] });
+      touches.set(e.pointerId, { side: e.clientX < window.innerWidth / 2 ? -1 : 1, x0: e.clientX, y0: e.clientY, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: now, moved: false, hist: [{ t: now, x: e.clientX, y: e.clientY }] });
+      syncHolds();                                            // pressing the left / right half grips with that hand
     });
 
     canvas.addEventListener('pointermove', (e) => {
@@ -2022,20 +2062,21 @@
       }
     });
 
+    function syncHolds() {                                     // a hand holds for exactly as long as a finger is down on its side
+      let l = false, r = false;
+      for (const q of touches.values()) { if (q.side < 0) l = true; else r = true; }
+      keys.KeyA = l; keys.KeyD = r;
+    }
     function endTouch(e) {
       if (e.pointerId === lookId) lookId = null;
       const p = touches.get(e.pointerId);
       if (!p) return;
       touches.delete(e.pointerId);
       if (e.pointerId === dragId) dragId = null;
+      syncHolds();                                            // lifting the finger lets that hand go
       if (e.type !== 'pointerup' || paused || state.won) return;
       const now = performance.now();
-      if (!p.moved) {
-        if (now - p.t0 <= TAP_MAX_MS) {                       // a tap: toggle the hand on that side
-          if (p.x < window.innerWidth / 2) keys.KeyA = !keys.KeyA; else keys.KeyD = !keys.KeyD;
-        }
-        return;
-      }
+      if (!p.moved) return;
       if (e.pointerId !== undefined && p.hist.length >= 2) {   // lift speed over the last ~100 ms
         const a = p.hist[0], b = p.hist[p.hist.length - 1];
         const s = (b.t - a.t) / 1000;
@@ -2522,7 +2563,6 @@
           state[h.spent] = true;
           state[h.lock] = ZERO_HOLD;
           if (state[h.onMercy]) { state[h.onMercy] = false; state[h.mercyCd] = 1.5; }   // a mercy grab that burns out can't be repeated straight away
-          if (IS_TOUCH) keys[h.key] = false;   // on touch a spent hand stays off until you tap it again
         }
         if (state[h.spent] && state[h.grip] >= EXHAUST_RECOVER) state[h.spent] = false;
       }
@@ -2842,12 +2882,21 @@
     };
 
     // ---- grab-target glow: shows which bar a free hand would take if you pressed its key ----
+    const ringTex = (() => {                                  // a crisp ring + dot, easier to pick out on a small bright screen than a soft glow
+      const [c, g] = newCanvas(128, 128);
+      const gr = g.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 34, 0, 6.3); g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 9, 0, 6.3); g.fill();
+      return canvasTex(c, { repeat: false });
+    })();
     function makeTargetGlow() {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTex, color: 0xffe6c4, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false
       }));
-      s.scale.set(0.62, 0.62, 1);
+      if (LOW) { s.material.map = ringTex; s.material.color.set(0xfff4d0); }
+      s.scale.set(LOW ? 0.95 : 0.62, LOW ? 0.95 : 0.62, 1);
       s.renderOrder = 6;
       s.visible = false;
       scene.add(s);
@@ -2862,8 +2911,9 @@
       if (active) {
         _tgtSh.copy(state.pos).addScaledVector(faceInfo.tangent, side * SHOULDER_DX); _tgtSh.y += SHOULDER_DY;
         if (findBestGrabPoint(_tgtSh, _tgtPt[i])) {
-          want = 0.5 + 0.12 * Math.sin(timeSec * 5);
+          want = (LOW ? 0.92 : 0.5) + 0.12 * Math.sin(timeSec * 5);
           g.position.copy(_tgtPt[i]);
+          if (LOW) { const sc = 0.95 + 0.1 * Math.sin(timeSec * 5); g.scale.set(sc, sc, 1); }
         }
       }
       const o = g.material.opacity + (want - g.material.opacity) * Math.min(1, dt * 14);
