@@ -281,7 +281,7 @@
           <div><span>Flick</span><span>hop</span></div>
         </div>
         <button id="start-btn" class="btn-main"><span class="desk-only">Click</span><span class="touch-only">Tap</span> to begin</button>
-        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 48 · 1 Dec</div>
+        <div style="margin-top:12px;font-size:10px;letter-spacing:.12em;color:#a79fb5">build 49 · 1 Dec</div>
       </div>
       <div id="debug-btn" style="position:absolute;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:9px;letter-spacing:.14em;color:#8f87a6;opacity:.55;cursor:pointer;padding:6px 8px">debug · fly</div>
     </div>
@@ -1869,9 +1869,15 @@
 
     // Resuming waits for the lock to actually come back (browsers refuse it for a moment after Esc),
     // so the world stays paused until it does; click again if the first try is refused.
+    const heldOnPause = { KeyA: false, KeyD: false };
+    function restoreHeld() {
+      keys.KeyA = heldOnPause.KeyA; keys.KeyD = heldOnPause.KeyD;
+      heldOnPause.KeyA = false; heldOnPause.KeyD = false;
+    }
     function pauseGame() {
       if (!started || state.won || paused) return;
       paused = true;
+      heldOnPause.KeyA = keys.KeyA; heldOnPause.KeyD = keys.KeyD;   // hands stay as they were across a pause
       keys.KeyA = false; keys.KeyD = false;
       touches.clear(); dragId = null;
       pauseOverlay.classList.remove('hidden');
@@ -1880,6 +1886,7 @@
     function resumeGame() {
       if (IS_TOUCH || !canvas.requestPointerLock) {        // no pointer lock to wait for
         paused = false;
+        restoreHeld();
         pauseOverlay.classList.add('hidden');
         Sfx.resume();
       } else requestLock();
@@ -1899,6 +1906,7 @@
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === canvas) {
         hadLock = true;
+        if (paused) restoreHeld();
         paused = false;
         pauseOverlay.classList.add('hidden');
         Sfx.resume();
@@ -1910,6 +1918,7 @@
     function restartRun() {
       ignorePauseUntil = performance.now() + 600;
       keys.KeyA = false; keys.KeyD = false;
+      heldOnPause.KeyA = false; heldOnPause.KeyD = false;
       touches.clear(); dragId = null;
       paused = false;
       pauseOverlay.classList.add('hidden');
@@ -1930,8 +1939,8 @@
       mouseDY += e.movementY;
     });
 
-    window.addEventListener('keydown', (e) => { if (e.code in keys) keys[e.code] = true; });
-    window.addEventListener('keyup',   (e) => { if (e.code in keys) keys[e.code] = false; });
+    window.addEventListener('keydown', (e) => { if (e.code in keys) { if (paused) heldOnPause[e.code] = true; else keys[e.code] = true; } });
+    window.addEventListener('keyup',   (e) => { if (e.code in keys) { if (paused) heldOnPause[e.code] = false; else keys[e.code] = false; } });
     window.addEventListener('blur', () => { keys.KeyA = false; keys.KeyD = false; });
 
     // Leaving the page, or turning a phone sideways, pauses the climb.
